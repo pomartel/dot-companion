@@ -41,19 +41,6 @@ Item {
   property bool awaitingReply: false
   // The Dot answered a message sent from here.
   signal replied()
-  // When the conversation was last read, in milliseconds.
-  property double readAt: 0
-  // The Dot is working on an answer, as far as one can tell: chatgpt.com
-  // says so and the conversation does not. A message from here or elsewhere
-  // that it has not answered, for five minutes at most.
-  readonly property bool thinking: {
-    if (paused) return false
-    if (awaitingReply) return true
-    var last = messages.length ? messages[messages.length - 1] : null
-    if (!last || last.dot) return false
-    var at = new Date(String(last.at).replace(/(\.\d{3})\d+/, "$1")).getTime()
-    return !isNaN(at) && readAt - at < 300000
-  }
   property bool watching: false
   property double pausedUntil: 0
   // Older messages are read a page at a time as the conversation is scrolled
@@ -216,7 +203,6 @@ Item {
     // An unchanged conversation is left alone, and so is what draws it.
     var merged = Model.merge(messages, data.items, 600)
     if (merged !== messages) messages = merged
-    readAt = Date.now()
     loaded = true
     if (count <= 0) return
     var shown = widgets.some(function(w) { return w.panelOpen })

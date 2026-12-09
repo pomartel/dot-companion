@@ -6,7 +6,6 @@ message, and see the reply arrive.
 - The conversation as chatgpt.com draws it, with images, links and calls.
 - A Dot that is a Codex pet moves: it waves, listens, works and cheers.
 - Under its name, that the Dot is paused.
-- A thinking bubble while the Dot works on an answer.
 - A message box with Omarchy's dictation behind the microphone.
 - A reply to a message sent from here opens the panel by itself, or sends a
   desktop notification.
