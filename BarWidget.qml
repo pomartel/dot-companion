@@ -603,7 +603,8 @@ BarWidget {
           Rectangle {
             anchors.centerIn: parent
             visible: microphone.live
-            width: Math.round(parent.width * 0.36)
+            // As much room on each side, for it to sit right in the middle.
+            width: parent.width - 2 * Math.round(parent.width * 0.32)
             height: width
             radius: Math.max(1, Math.round(width * 0.2))
             color: Commons.Color.accent
