@@ -124,8 +124,10 @@ The plugin keeps up to 600 messages in memory. Under
 `~/.cache/pomartel.dot-companion`), `conversation.json` holds up to 32 recent
 messages in plain text, tagged with the local Codex account identity. The panel
 checks that identity before restoring the cache. Signing out or switching
-accounts clears the previous conversation and draft. Older, untagged caches
-are rebuilt on the next read.
+accounts clears the previous conversation and draft. A session ChatGPT
+refuses, or one that cannot be renewed while offline, keeps the conversation.
+Older, untagged caches are rebuilt on the next read, and the shared `files/`
+and `avatar` of older versions are removed.
 
 Each conversation has its own avatar and attachment directory under
 `rooms/<room-id>/`. When the plugin tries to download a new conversation image,

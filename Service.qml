@@ -206,10 +206,10 @@ Item {
     var data = code === 0 ? Model.parse(text) : null
     if (code === 4) { clearConversation(); checkContext(true); return }
     failed = !data
-    if (code === 3) {
-      if (!signedOut || messages.length) clearConversation()
-      signedOut = true
-    }
+    // A refused session, or a renewal that could not reach OpenAI, keeps the
+    // conversation: only a different account (code 4 or a new fingerprint)
+    // clears it.
+    if (code === 3) signedOut = true
     pausedUntil = data ? 0 : Date.now() + (signedOut ? 4000 : 60000)
     if (!data) { profileAt = 0; return }
     if (!account) return
@@ -302,7 +302,8 @@ Item {
     restored = true
   }
 
-  // Only a local account fingerprint and the watched path reach QML.
+  // Only a local account fingerprint and the watched path reach QML: the
+  // session files are watched, never read here.
   // Coalesce changes from atomic writes and account switches.
   function checkContext(refreshAfter) {
     if (refreshAfter) context.refreshAfter = true
@@ -340,7 +341,7 @@ Item {
     preload: false
     watchChanges: true
     printErrors: false
-    onFileChanged: { reload(); root.checkContext(root.watching || root.widgets.some(function(w) { return w.panelOpen })) }
+    onFileChanged: root.checkContext(root.watching || root.widgets.some(function(w) { return w.panelOpen }))
   }
   SessionWatch { path: root.authPath }
   SessionWatch {

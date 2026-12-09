@@ -77,7 +77,10 @@ check "no session asks nothing" 0 "$(requests)"
 
 signed_in() { printf '{"auth_mode":"chatgpt","tokens":{"access_token":"t","account_id":"a","refresh_token":"r","id_token":"i"}}' >"$CODEX_HOME/auth.json"; }
 signed_in
+mkdir -p "$XDG_CACHE_HOME/pomartel.dot-companion/files" "$XDG_CACHE_HOME/pomartel.dot-companion/rooms/r"
+touch "$XDG_CACHE_HOME/pomartel.dot-companion/avatar"
 run context
+check "legacy shared images removed" "rooms" "$(find "$XDG_CACHE_HOME/pomartel.dot-companion" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd' ')"
 account=$(jq -er .account <<<"$out")
 check "local session identity" 64 "${#account}"
 check "context makes no requests" 0 "$(requests)"

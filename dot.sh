@@ -202,6 +202,8 @@ fetch_images() {
 # The shell can check the local identity before restoring the message cache.
 if [[ ${1:-} == context ]]; then
   mkdir -p -- "$cache" && chmod 700 -- "$cache"
+  # Images and the avatar were once shared by every conversation.
+  rm -rf -- "${cache:?}/files" "${cache:?}/avatar"
   account=''
   read_session || account=''
   jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'

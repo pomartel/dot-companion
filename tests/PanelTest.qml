@@ -127,8 +127,9 @@ ShellRoot {
           if (Date.now() - closedAt < 4400) return
           requests.reload()
           check(requests.text() === requestLog, "Closed panel polled with notifications off")
+          var shown = service.messages.length
           service.apply(3, "")
-          check(service.signedOut && !service.messages.length, "Session rejection retained the cached account")
+          check(service.signedOut && service.messages.length === shown && shown > 0, "Session rejection dropped the conversation")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break
