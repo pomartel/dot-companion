@@ -55,6 +55,11 @@ BarWidget {
     var seconds = Number(setting("replyAutoCloseSeconds", 8))
     return isNaN(seconds) ? 8 : Math.max(0, Math.min(600, Math.round(seconds)))
   }
+  // "pet" puts the Dot's own avatar on the bar, in its colors, when it is a
+  // Codex pet; the cloud otherwise.
+  readonly property bool petOnBar: String(setting("barIcon", "") || "") === "pet"
+  readonly property string mood: phase === "recording" || phase === "landing" ? "listening"
+    : phase === "sending" || delivering || (service && service.awaitingReply) ? "working" : "idle"
   readonly property string openCommand: String(setting("openCommand", "") || "")
   readonly property int panelWidth: Math.max(360, Math.min(1000, Math.round(Number(setting("panelWidth", 380))) || 380))
   readonly property int panelHeight: Math.max(280, Math.min(1200, Math.round(Number(setting("panelHeight", 560))) || 560))
@@ -81,7 +86,7 @@ BarWidget {
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
     target: root.service
-    function onReplied() { pet.perform("cheering") }
+    function onReplied() { pet.perform("cheering"); barPet.perform("cheering") }
   }
   Component.onCompleted: if (service) service.registerWidget(root)
   Component.onDestruction: {
@@ -268,7 +273,23 @@ BarWidget {
       if (mouseButton === Qt.LeftButton || mouseButton === Qt.RightButton) root.toggleCard()
     }
 
+    Pet {
+      id: barPet
+      readonly property bool shown: root.petOnBar && ready && source !== ""
+      visible: shown
+      anchors.centerIn: parent
+      // A frame leaves room around the pet: it is drawn larger than an icon
+      // to look the size of one.
+      height: Math.round(Style.bar.iconCanvas * 1.7)
+      width: Math.round(height * frameWidth / frameHeight)
+      scale: button.pressScale
+      source: root.petOnBar && root.service ? root.service.pet : ""
+      mood: root.mood
+      playing: button.tooltipHovered || root.panelOpen || sentWink.running || root.mood !== "idle" || act !== ""
+    }
+
     DotIcon {
+      visible: !barPet.shown
       anchors.centerIn: parent
       width: Style.bar.iconCanvas
       height: Style.bar.iconCanvas
@@ -392,8 +413,7 @@ BarWidget {
           height: implicitHeight
           source: root.service ? root.service.pet : ""
           playing: root.panelOpen
-          mood: root.phase === "recording" || root.phase === "landing" ? "listening"
-            : root.phase === "sending" || (root.service && root.service.awaitingReply) ? "working" : "idle"
+          mood: root.mood
         }
         Text {
           id: title

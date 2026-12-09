@@ -34,6 +34,8 @@ Item {
 
   implicitHeight: Math.round(width * frameHeight / frameWidth)
   onCurrentChanged: sprite.currentFrame = 0
+  // Still, it stands as it does at rest.
+  onPlayingChanged: if (!playing) sprite.currentFrame = 0
 
   // Does `name` twice over, then goes back to its mood.
   function perform(name) {
