@@ -550,6 +550,17 @@ BarWidget {
           strings: strings
         }
 
+        // Beside the box's lower half, the card's own background: the
+        // messages show only beside its upper half.
+        Rectangle {
+          z: 0.5
+          visible: composer.visible
+          anchors.bottom: parent.bottom
+          width: parent.width
+          height: Math.ceil(composer.height / 2)
+          color: Commons.Color.popups.background
+        }
+
         // The message box as chatgpt.com draws it: a pill holding the text and a
         // round button to send.
         Rectangle {
