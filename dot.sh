@@ -58,7 +58,13 @@ renew() {
   if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
   reply=$(curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 1048576 \
     --header 'Content-Type: application/json' --data-binary @- \
-    "${CODEX_REFRESH_TOKEN_URL_OVERRIDE:-https://auth.openai.com/oauth/token}" <<<"$ask") || { exec {lock}>&-; return 1; }
+    "${CODEX_REFRESH_TOKEN_URL_OVERRIDE:-https://auth.openai.com/oauth/token}" <<<"$ask") || {
+    local code=$?
+    exec {lock}>&-
+    # Offline, the session is not refused: it is renewed once back.
+    if unreached "$code"; then return 5; fi
+    return 1
+  }
   read_session || { exec {lock}>&-; return 1; }
   if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
   fresh=$(umask 077 && mktemp -- "$auth_file.XXXXXX") || { exec {lock}>&-; return 1; }
@@ -77,9 +83,21 @@ renew() {
   return 1
 }
 
+# Whether curl's exit `code` says the request never reached OpenAI: the name
+# did not resolve (6), nothing answered (7) or no secure connection was made
+# (35). A read takes a timeout or a dropped connection the same way; a send
+# does not, as its message may have gone out.
+unreached() {
+  case $1 in
+    6|7|35) return 0 ;;
+    28|52|56) [[ -z $request_body ]] ;;
+    *) return 1 ;;
+  esac
+}
+
 # Prints the reply to a request; `request_body`, when set, is posted with it.
 # Returns 3 when Codex holds no ChatGPT session or ChatGPT refuses the one it
-# holds and a renewed one too, 1 for any other failure.
+# holds and a renewed one too, 5 without a network, 1 for any other failure.
 request_body=''
 request() {
   local reply try
@@ -88,11 +106,17 @@ request() {
   for try in 1 2; do
     read_session || return $?
     # Standard input carries the session, another descriptor the message.
-    reply=$(curl -q --silent --show-error --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 4194304 --header @- \
-      --write-out '\n%{http_code}' "${body[@]}" "$@" <<<"$headers" 3<<<"$request_body") || return 1
+    reply=$(curl -q --silent --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 4194304 --header @- \
+      --write-out '\n%{http_code}' "${body[@]}" "$@" <<<"$headers" 3<<<"$request_body") || {
+      local code=$?
+      if unreached "$code"; then return 5; fi
+      return 1
+    }
     case ${reply##*$'\n'} in
       2??) printf '%s\n' "${reply%$'\n'*}"; return 0 ;;
-      401) if ((try == 2)) || ! renew "$headers"; then return 3; fi ;;
+      401)
+        ((try == 1)) || return 3
+        renew "$headers" || { local renewal=$?; ((renewal == 5)) && return 5; return 3; } ;;
       *) return 1 ;;
     esac
   done
@@ -107,6 +131,10 @@ stop() {
   if (( $1 == 3 )); then
     printf 'Dot: %s\n' 'Sign in to ChatGPT with Codex.' >&2
     exit 3
+  fi
+  if (( $1 == 5 )); then
+    printf 'Dot: %s\n' 'No network connection.' >&2
+    exit 5
   fi
   fail "$2"
 }

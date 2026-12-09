@@ -79,7 +79,8 @@ BarWidget {
   readonly property string mood: phase === "recording" || phase === "landing" ? "listening"
     : phase === "sending" || delivering || (service && service.awaitingReply) ? "working" : "idle"
   // What the header says under the Dot's name: that it is paused.
-  readonly property string presence: service && service.paused ? strings.t("paused") : ""
+  readonly property string presence: service && service.offline ? strings.t("offline")
+    : service && service.paused ? strings.t("paused") : ""
   readonly property int panelWidth: Math.max(360, Math.min(1000, Math.round(Number(setting("panelWidth", 380))) || 380))
   readonly property int panelHeight: Math.max(280, Math.min(1200, Math.round(Number(setting("panelHeight", 560))) || 560))
   // The dictation was ended with the send button: what was said goes out.
@@ -234,12 +235,14 @@ BarWidget {
   function sendUnseen(text) {
     if (!service) return
     sendingUnseen = true
-    service.send(text, function(error) {
+    service.send(text, function(error, code) {
       root.sendingUnseen = false
       // Sent: the icon opens its eyes for a moment.
       if (!error) { sentWink.restart(); return }
       field.text = text
-      root.problem = error
+      root.problem = root.failure(error, code)
+      // Nothing on screen says so otherwise: the message waits in the panel.
+      if (!root.panelOpen) service.notify(root.problem + " " + strings.t("draftKept"), 8)
       root.openPanel()
     })
   }
@@ -255,6 +258,11 @@ BarWidget {
     }
   }
 
+  // What went wrong with a send, in words: offline, the panel's own.
+  function failure(error, code) {
+    return code === 5 ? strings.t("offlineSend") : error
+  }
+
   function send() {
     var text = field.text
     if (!service || phase !== "" || !/\S/.test(text)) return
@@ -263,10 +271,10 @@ BarWidget {
     // The message shows in the conversation at once; the box gets it back
     // should it not go out.
     field.text = ""
-    service.send(text, function(error) {
+    service.send(text, function(error, code) {
       root.phase = ""
       if (!error) return
-      root.problem = error
+      root.problem = root.failure(error, code)
       if (field.text === "") field.text = text
     })
   }
@@ -438,7 +446,8 @@ BarWidget {
         width: parent.width
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: !root.service || root.service.failed ? strings.t("unreachable")
+        text: root.service && root.service.offline ? strings.t("offlineEmpty")
+          : !root.service || root.service.failed ? strings.t("unreachable")
           : root.service.loaded ? strings.t("empty") : strings.t("loading")
         color: Commons.Color.muted
         font.family: Style.font.family

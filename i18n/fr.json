@@ -32,5 +32,9 @@
   "settingsLanguageAuto": "Automatique",
   "stampToday": "Aujourd’hui à %1",
   "stampYesterday": "Hier à %1",
-  "stampDay": "%1 à %2"
+  "stampDay": "%1 à %2",
+  "offline": "Hors ligne",
+  "offlineEmpty": "Pas de connexion. La conversation se chargera au retour du réseau.",
+  "offlineSend": "Pas de connexion. Votre message n’a pas été envoyé.",
+  "draftKept": "Il vous attend dans le panneau du Dot."
 }

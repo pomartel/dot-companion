@@ -115,6 +115,12 @@ seconds in the first minute and every five seconds thereafter. Failed reads can
 delay the next attempt. Outside these periods, messages from the web or phone
 appear the next time you open the panel.
 
+Without a network, the panel keeps the conversation it has and shows
+**Offline** beside the Dot’s name. It tries again after 5 seconds, then waits
+longer each time, up to a minute, and as soon as the network changes. A message
+that cannot be sent stays in the message box. When it was dictated with the
+panel closed, a notification says so.
+
 ## Privacy and local storage
 
 The plugin reads and sends messages through `chatgpt.com`. It renews expired

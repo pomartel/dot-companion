@@ -139,6 +139,10 @@ ShellRoot {
           requests.reload()
           check(requests.text() === requestLog, "Closed panel polled with notifications off")
           var shown = service.messages.length
+          service.apply(5, "")
+          check(service.offline && service.messages.length === shown && !service.failed && widget.presence !== "",
+            "Going offline dropped the conversation or said nothing")
+          check(service.pausedUntil > Date.now(), "Offline reads were not held back")
           service.apply(3, "")
           check(service.signedOut && service.messages.length === shown && shown > 0, "Session rejection dropped the conversation")
           console.log("PANEL TEST PASSED")

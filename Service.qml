@@ -18,6 +18,10 @@ Item {
   property var messages: []
   property bool loaded: false
   property bool failed: false
+  // Without a network: what was read stays, and reads start again, sooner
+  // than after another failure, once the network changes or comes back.
+  property bool offline: false
+  property int offlineDelay: 0
   // Codex holds no ChatGPT session to borrow, or one ChatGPT refuses.
   property bool signedOut: false
   property bool codexInstalled: true
@@ -191,9 +195,16 @@ Item {
     older.running = true
   }
 
+  function wentOffline() {
+    offline = true
+    offlineDelay = Math.min(60000, Math.max(5000, offlineDelay * 2))
+    pausedUntil = Date.now() + offlineDelay
+  }
+
   function applyOlder(code, text) {
     var data = code === 0 ? Model.parse(text) : null
     if (code === 3 || code === 4) { apply(code, ""); return }
+    if (code === 5) { wentOffline(); return }
     if (!data) { pausedUntil = Date.now() + 60000; return }
     if (data.room !== room || data.member !== member || !messages.length) return
     var history = pending.length ? messages.filter(function(m) { return !m.pending }) : messages
@@ -205,6 +216,9 @@ Item {
   function apply(code, text) {
     var data = code === 0 ? Model.parse(text) : null
     if (code === 4) { clearConversation(); checkContext(true); return }
+    if (code === 5) { wentOffline(); return }
+    offline = false
+    offlineDelay = 0
     failed = !data
     // A refused session, or a renewal that could not reach OpenAI, keeps the
     // conversation: only a different account (code 4 or a new fingerprint)
@@ -429,16 +443,17 @@ Item {
       }
       if (code === 3 || code === 4) {
         root.apply(code, "")
-        if (code === 3 && done) done(root.problem(code, sendError.text))
+        if (code === 3 && done) done(root.problem(code, sendError.text), code)
         return
       }
+      if (code === 5) root.wentOffline()
       if (code === 0) sentItem.serverId = ack.id
       if (code !== 0 || root.messages.some(function(m) { return m.id === sentItem.serverId })) {
         root.pending = root.pending.filter(function(m) { return m.id !== sentItem.id })
         root.messages = root.messages.filter(function(m) { return m.id !== sentItem.id })
       }
       if (code === 0) root.sent()
-      if (done) done(root.problem(code, sendError.text))
+      if (done) done(root.problem(code, sendError.text), code)
     }
   }
 
@@ -468,6 +483,24 @@ Item {
     onExited: function(code) {
       if (generation === root.generation) root.apply(code, output.text)
       if (again) { again = false; Qt.callLater(function() { root.refresh(true) }) }
+    }
+  }
+
+  // Offline, a change to the network's addresses or routes is the sign it
+  // may be back: read again once it settles, for whoever is looking.
+  Process {
+    running: root.offline
+    command: ["ip", "-o", "monitor", "address", "route"]
+    stdout: SplitParser { onRead: networkSettle.restart() }
+  }
+  Timer {
+    id: networkSettle
+    interval: 1500
+    onTriggered: {
+      if (!root.offline) return
+      root.offlineDelay = 0
+      root.pausedUntil = 0
+      if (root.watching || root.widgets.some(function(w) { return w.panelOpen })) root.refresh(true)
     }
   }
 

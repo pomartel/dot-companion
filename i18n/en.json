@@ -32,5 +32,9 @@
   "settingsLanguageAuto": "Automatic",
   "stampToday": "Today at %1",
   "stampYesterday": "Yesterday at %1",
-  "stampDay": "%1 at %2"
+  "stampDay": "%1 at %2",
+  "offline": "Offline",
+  "offlineEmpty": "No connection. The conversation will load once you’re back online.",
+  "offlineSend": "No connection. Your message was not sent.",
+  "draftKept": "It is waiting in the Dot panel."
 }

@@ -22,6 +22,8 @@ done
 # One status a line, the last one for every request after it.
 status=$(head -n 1 "$STATUS")
 if (($(wc -l <"$STATUS") > 1)); then sed -i 1d "$STATUS"; fi
+# "exit N": curl fails as it does offline.
+if [[ $status == exit* ]]; then exit "${status#exit}"; fi
 if [[ $url == */oauth/token ]]; then
   printf '%s' "$input" >"$RENEWAL"
   [[ -s $RENEWED ]] || exit 22
@@ -165,6 +167,24 @@ run messages room1 dot1
 check "server error" 1 "$rc"
 run send --room room1 hello
 check "unconfirmed send" 1 "$rc"
+
+# Offline: a quiet exit 5, without curl's own words.
+echo exit6 >"$STATUS"
+run messages room1 dot1
+check "offline read" 5 "$rc"
+check "offline says so" "Dot: No network connection." "$(cat "$work/err")"
+run send --room room1 hello
+check "offline send" 5 "$rc"
+echo exit28 >"$STATUS"
+run messages room1 dot1
+check "read timeout counts as offline" 5 "$rc"
+run send --room room1 hello
+check "send timeout may have gone out" 1 "$rc"
+# A session renewed offline is not refused: it is tried again once back.
+signed_in
+printf '401\nexit6\n' >"$STATUS"
+run messages room1 dot1
+check "renewal offline" 5 "$rc"
 
 if ((failed)); then exit 1; fi
 echo ok
