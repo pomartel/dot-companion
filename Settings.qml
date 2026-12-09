@@ -12,6 +12,8 @@ ColumnLayout {
   required property var widget
   required property var strings
   spacing: Style.space(8)
+  // Every control is as wide as the others.
+  readonly property real controlWidth: Style.space(170)
 
   component Heading: Text {
     Layout.fillWidth: true
@@ -43,6 +45,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Name { text: root.strings.t("settingsWidth") }
     SizeControl {
+      Layout.preferredWidth: root.controlWidth
       value: root.widget.panelWidth
       from: 360; to: 1000
       onValueModified: root.widget.save({panelWidth: value})
@@ -52,6 +55,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Name { text: root.strings.t("settingsHeight") }
     SizeControl {
+      Layout.preferredWidth: root.controlWidth
       value: root.widget.panelHeight
       from: 280; to: 1200
       onValueModified: root.widget.save({panelHeight: value})
@@ -62,7 +66,7 @@ ColumnLayout {
     Layout.topMargin: Style.space(6)
     Name { text: root.strings.t("settingsLanguage") }
     UI.Dropdown {
-      Layout.preferredWidth: Style.space(170)
+      Layout.preferredWidth: root.controlWidth
       showLabel: false
       value: String(root.widget.setting("language", "") || "")
       options: [{value: "", label: root.strings.t("settingsLanguageAuto")},
@@ -74,7 +78,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Name { text: root.strings.t("settingsBarIcon") }
     UI.Dropdown {
-      Layout.preferredWidth: Style.space(170)
+      Layout.preferredWidth: root.controlWidth
       showLabel: false
       value: root.widget.petOnBar ? "pet" : ""
       options: [{value: "", label: root.strings.t("settingsBarIconCloud")},
@@ -90,7 +94,7 @@ ColumnLayout {
     Layout.fillWidth: true
     Name { text: root.strings.t("settingsReplyShows") }
     UI.Dropdown {
-      Layout.preferredWidth: Style.space(170)
+      Layout.preferredWidth: root.controlWidth
       showLabel: false
       value: root.widget.replyNotifications
       options: [{value: "plugin", label: root.strings.t("settingsReplyPanel")},
@@ -105,6 +109,7 @@ ColumnLayout {
     opacity: enabled ? 1 : 0.4
     Name { text: root.strings.t("settingsReplyTimeout") }
     SizeControl {
+      Layout.preferredWidth: root.controlWidth
       value: root.widget.replyTimeout
       from: 0; to: 600; stepSize: 1
       onValueModified: root.widget.save({replyTimeout: value})
