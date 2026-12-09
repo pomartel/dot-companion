@@ -249,10 +249,14 @@ BarWidget {
     if (!service || phase !== "" || !/\S/.test(text)) return
     problem = ""
     phase = "sending"
+    // The message shows in the conversation at once; the box gets it back
+    // should it not go out.
+    field.text = ""
     service.send(text, function(error) {
       root.phase = ""
-      if (error) root.problem = error
-      else field.text = ""
+      if (!error) return
+      root.problem = error
+      if (field.text === "") field.text = text
     })
   }
 

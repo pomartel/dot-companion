@@ -56,7 +56,7 @@ ListView {
   // one from the other.
   function row(message, previous) {
     var timed = !previous || gap(previous.at, message.at) >= 900000
-    return {mid: message.id, dot: message.dot, html: Markup.render(message.text),
+    return {mid: message.id, dot: message.dot, pending: message.pending === true, html: Markup.render(message.text),
       stamp: timed ? stamp(message.at) : "", sig: message.sig || "",
       lead: !previous ? 0 : timed ? 1 : previous.dot === message.dot ? 2 : 3}
   }
@@ -84,7 +84,7 @@ ListView {
       if (i >= rows.count || rows.get(i).mid !== next.mid) { rows.insert(i, next); continue }
       var known = rows.get(i)
       if (known.html !== next.html || known.stamp !== next.stamp || known.lead !== next.lead
-          || known.sig !== next.sig || known.dot !== next.dot) rows.set(i, next)
+          || known.sig !== next.sig || known.dot !== next.dot || known.pending !== next.pending) rows.set(i, next)
     }
     if (held) {
       for (i = 0; i < rows.count && rows.get(i).mid !== held.mid; i++) ;
@@ -160,6 +160,8 @@ ListView {
     id: entry
     required property string mid
     required property bool dot
+    // On its way: faded until it is in.
+    required property bool pending
     required property string html
     required property string stamp
     required property string sig
@@ -259,6 +261,7 @@ ListView {
       id: bubble
       readonly property real sidePadding: Style.space(12)
       visible: entry.html !== ""
+      opacity: entry.pending ? 0.6 : 1
       anchors.right: entry.dot ? undefined : parent.right
       width: body.width + sidePadding * 2
       height: body.height + Style.space(8) * 2

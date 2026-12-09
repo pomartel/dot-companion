@@ -77,9 +77,19 @@ Item {
     process.running = true
   }
 
+  // Messages on their way: shown at once, faded, until the conversation read
+  // again holds them.
+  property var pending: []
+  property int pendingSeed: 0
+
   // Sends `text` to the Dot. `done` gets "" or what went wrong.
   function send(text, done) {
     if (sender.running) { if (done) done("busy"); return }
+    var item = {id: "pending" + (++pendingSeed), dot: false, at: new Date().toISOString(),
+      text: String(text).trim().slice(0, 8000), files: [], sig: "", pending: true}
+    pending = pending.concat([item])
+    messages = messages.concat([item])
+    sender.item = item
     sender.done = done
     sender.input = String(text)
     // The room was checked when the conversation was read: one request sends.
@@ -208,10 +218,23 @@ Item {
     // An unchanged conversation is left alone, and so is what draws it.
     // What was kept from last time gives way to what is read now, so nothing
     // missed or deleted since lingers.
-    var merged = restored ? data.items : Model.merge(messages, data.items, 600)
+    var held = pending.length > 0
+    var read = held ? messages.filter(function(m) { return !m.pending }) : messages
+    var merged = restored ? data.items : Model.merge(read, data.items, 600)
     restored = false
-    if (merged !== messages) {
-      messages = merged
+    // A message on its way is in once the conversation holds the user's own
+    // with its text.
+    if (held) {
+      pending = pending.filter(function(m) {
+        if (sender.item === m) return true
+        var since = Date.parse(m.at) - 120000
+        return !data.items.some(function(said) {
+          return !said.dot && said.text.trim() === m.text && Date.parse(String(said.at).replace(/(\.\d{3})\d+/, "$1")) >= since
+        })
+      })
+    }
+    if (held || merged !== messages) {
+      messages = pending.length ? merged.concat(pending) : merged
       keep()
     }
     loaded = true
@@ -229,7 +252,7 @@ Item {
   function keep() {
     if (!room || !member) return
     store.setText(JSON.stringify({room: room, member: member, name: name, avatar: avatar, pet: pet,
-      presence: {paused: paused}, items: messages.slice(-32)}) + "\n")
+      presence: {paused: paused}, items: messages.filter(function(m) { return !m.pending }).slice(-32)}) + "\n")
   }
 
   property bool restored: false
@@ -295,6 +318,7 @@ Item {
   Process {
     id: sender
     property var done: null
+    property var item: null
     property string input: ""
     stdinEnabled: true
     onStarted: { write(input); input = ""; stdinEnabled = false }
@@ -302,6 +326,13 @@ Item {
     stderr: StdioCollector { id: sendError }
     onExited: function(code) {
       stdinEnabled = true
+      // What did not go out leaves the conversation.
+      if (code !== 0 && item) {
+        var gone = item
+        root.pending = root.pending.filter(function(m) { return m !== gone })
+        root.messages = root.messages.filter(function(m) { return m !== gone })
+      }
+      item = null
       if (code === 0) root.sent()
       if (code === 3) root.signedOut = true
       if (done) done(root.problem(code, sendError.text))
