@@ -1,0 +1,136 @@
+#!/bin/bash
+# bash tests/dot.test.sh
+# Runs dot.sh against a pretend ChatGPT: a `curl` that answers from here.
+set -uo pipefail
+dot=$(cd "$(dirname "$0")/.." && pwd)/dot.sh
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin" "$work/codex"
+export PATH=$work/bin:$PATH CODEX_HOME=$work/codex XDG_CACHE_HOME=$work/cache LOG=$work/log STATUS=$work/status
+export RENEWAL=$work/renewal RENEWED=$work/renewed
+
+cat >"$work/bin/curl" <<'STUB'
+#!/bin/bash
+url=${*: -1}
+input=$(cat) # the session's headers, or what a renewal asks
+printf '%s %s\n' "$url" "$(sed -n 's/^Authorization: Bearer //p' <<<"$input")" >>"$LOG"
+output=''
+while (($# > 1)); do
+  if [[ $1 == --output ]]; then output=$2; fi
+  shift
+done
+# One status a line, the last one for every request after it.
+status=$(head -n 1 "$STATUS")
+if (($(wc -l <"$STATUS") > 1)); then sed -i 1d "$STATUS"; fi
+if [[ $url == */oauth/token ]]; then
+  printf '%s' "$input" >"$RENEWAL"
+  [[ -s $RENEWED ]] || exit 22
+  cat "$RENEWED"
+  exit 0
+fi
+if [[ -n $output ]]; then
+  # The smallest PNG there is.
+  base64 -d <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' >"$output"
+  exit 0
+fi
+case $url in
+  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":""}}' ;;
+  */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
+  */messages\?*) body='{"items":[
+    {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello"}},
+    {"id":"m1","account_user_id":"me","created_at":"2026-01-01T00:00:01Z","content":{"text":"hi"}},
+    {"id":"m3","account_user_id":"me","created_at":"2026-01-01T00:00:03Z","deleted_at":"x","content":{"text":"gone"}},
+    {"id":"m4","account_user_id":"me","created_at":"2026-01-01T00:00:04Z","content":{"text":"  "}},
+    {"id":"m5","account_user_id":"dot1","created_at":"2026-01-01T00:00:05Z","content":{"text":"","attachments":[
+      {"attachment_id":"att1","type":"file","file":{"name":"a.png","mime_type":"image/png","download_url":"https://chatgpt.com/backend-api/estuary/x","image_metadata":{"width":4,"height":2}}},
+      {"attachment_id":"att2","type":"file","file":{"name":"a.pdf","mime_type":"application/pdf","download_url":"https://chatgpt.com/backend-api/estuary/y"}},
+      {"attachment_id":"att3","type":"link","url":"https://a.test/","title":"A"},
+      {"attachment_id":"att4","type":"call","duration_ms":93040},
+      {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
+      {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
+  */messages) body=$(jq -c '{request_id, id: "sent1"}' </dev/fd/3) ;;
+  *) body='{}' ;;
+esac
+printf '%s\n%s' "$body" "$status"
+STUB
+printf '#!/bin/bash\n' >"$work/bin/omarchy-shell"
+chmod +x "$work/bin/curl" "$work/bin/omarchy-shell"
+
+failed=0
+check() { # NAME EXPECTED ACTUAL
+  if [[ $2 == "$3" ]]; then return; fi
+  printf 'FAIL %s: expected %s, got %s\n' "$1" "$2" "$3"
+  failed=1
+}
+requests() { wc -l <"$LOG" 2>/dev/null || echo 0; }
+run() { : >"$LOG"; out=$("$dot" "$@" 2>"$work/err"); rc=$?; }
+
+echo 200 >"$STATUS"
+run messages
+check "no session" 3 "$rc"
+check "no session asks nothing" 0 "$(requests)"
+
+signed_in() { printf '{"auth_mode":"chatgpt","tokens":{"access_token":"t","account_id":"a","refresh_token":"r","id_token":"i"}}' >"$CODEX_HOME/auth.json"; }
+signed_in
+run messages
+check "messages" 0 "$rc"
+check "messages reply" '{"room":"room1","member":"dot1","name":"Dac","ids":"m1,m2,m5","dot":[false,true,true]}' \
+  "$(jq -c '{room, member, name, ids: ([.items[].id] | join(",")), dot: [.items[].dot]}' <<<"$out")"
+check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"w\":4,\"h\":2,\"path\":\"$work/cache/pomartel.dot-companion/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/files/att5\"}]" \
+  "$(jq -c '.items[2].files' <<<"$out")"
+check "messages finds the room, then gets the image" 4 "$(requests)"
+check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/files/att1")"
+check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/files" -name att5 | wc -l)"
+run messages room1 dot1
+check "a kept image is not asked for again" 1 "$(requests)"
+
+run messages room1 dot1 m1
+check "older page" 0 "$rc"
+check "older page is one request" 1 "$(requests)"
+check "older page asks before" 1 "$(grep -c 'before=m1' "$LOG")"
+
+run messages 'room1;x' dot1
+check "a bad room is looked up again" 3 "$(requests)"
+
+run send --room room1 hello
+check "send to a known room" 0 "$rc"
+check "send to a known room is one request" 1 "$(requests)"
+run send hello there
+check "send" 0 "$rc"
+check "send checks the room" 3 "$(requests)"
+run send '   '
+check "blank message" 1 "$rc"
+
+echo 401 >"$STATUS"
+run messages room1 dot1
+check "refused session, and no renewal" 3 "$rc"
+
+printf '401\n200\n' >"$STATUS"
+printf '{"access_token":"t2","refresh_token":"r2","id_token":"i2"}' >"$RENEWED"
+run messages room1 dot1
+check "renewed session" 0 "$rc"
+check "renewal asks with what Codex holds" '{"client_id":"app_EMoamEEZ73f0CkXaXp7hrann","grant_type":"refresh_token","refresh_token":"r"}' "$(cat "$RENEWAL")"
+check "renewed session is written back" '{"auth_mode":"chatgpt","access_token":"t2","account_id":"a","refresh_token":"r2","id_token":"i2","stamped":true}' \
+  "$(jq -c '{auth_mode} + .tokens + {stamped: (.last_refresh | test("^20[0-9-]+T[0-9:.]+Z$"))}' "$CODEX_HOME/auth.json")"
+check "renewed session is kept private" 600 "$(stat -c %a "$CODEX_HOME/auth.json")"
+check "the request goes again with it" "t t2" "$(grep '/messages?' "$LOG" | cut -d' ' -f2 | paste -sd' ')"
+
+signed_in
+printf '401\n200\n' >"$STATUS"
+run send --room room1 hello
+check "send after a renewal" 0 "$rc"
+check "send after a renewal posts the message again" 3 "$(requests)"
+
+signed_in
+printf '401\n401\n' >"$STATUS"
+run messages room1 dot1
+check "renewed session refused too" 3 "$rc"
+signed_in
+echo 500 >"$STATUS"
+run messages room1 dot1
+check "server error" 1 "$rc"
+run send --room room1 hello
+check "unconfirmed send" 1 "$rc"
+
+if ((failed)); then exit 1; fi
+echo ok

@@ -1,0 +1,274 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Hyprland
+import qs.Commons
+import "Markup.js" as Markup
+import "Model.js" as Model
+
+// The Dot's conversation, shared by the widget on every bar. It is read when
+// a panel opens, and every few seconds for five minutes after a send from
+// here, so the reply shows up by itself. An open panel reads it every few
+// seconds too. Nothing runs otherwise: a message sent from the web or a phone
+// is there the next time the panel opens.
+Item {
+  id: root
+
+  property var shell: null
+  property var messages: []
+  property bool loaded: false
+  property bool failed: false
+  // Codex holds no ChatGPT session to borrow, or one ChatGPT refuses.
+  property bool signedOut: false
+  property bool codexInstalled: true
+  onSignedOutChanged: if (signedOut) codexCheck.running = true
+  property string room: ""
+  property string member: ""
+  property string lastId: ""
+  // The Dot's own name and the file of its avatar, once known.
+  property string name: ""
+  property string avatar: ""
+  // Counts the avatar's downloads, since its file keeps one path.
+  property int avatarVersion: 0
+  property bool watching: false
+  property double pausedUntil: 0
+  // Older messages are read a page at a time as the conversation is scrolled
+  // up, until its first message is reached.
+  property bool reachedStart: false
+  readonly property bool loadingOlder: older.running
+  // The dictation Omarchy is set up to use. Hex has typed what it heard by
+  // the time its stop command returns; the others transcribe after theirs.
+  readonly property string dictationBackend: backendFile.text().trim().split("\n")[0]
+  readonly property bool dictationTypesBeforeReturning: dictationBackend === "hex"
+  // No dictation is chosen in Omarchy: the plugin offers none.
+  readonly property bool dictationAvailable: dictationBackend !== ""
+  property double sentAt: 0
+  property var widgets: []
+  readonly property string script: decodeURIComponent(Qt.resolvedUrl("dot.sh").toString().replace(/^file:\/\//, ""))
+
+  function registerWidget(widget) { if (widgets.indexOf(widget) < 0) widgets = widgets.concat([widget]) }
+  function unregisterWidget(widget) { widgets = widgets.filter(function(w) { return w !== widget }) }
+
+  // The widget on the focused monitor's bar.
+  function focusedWidget() {
+    var name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
+    return widgets.filter(function(w) { return w.QsWindow.window && w.QsWindow.window.screen.name === name })[0]
+      || widgets[0] || null
+  }
+
+  // Runs `omarchy-dictation start` or `stop`, with whichever dictation Omarchy
+  // is set up to use. `done` gets "" or what went wrong.
+  function dictation(action, done) {
+    var process = action === "start" ? starter : stopper
+    if (process.running) { if (done) done(""); return }
+    process.done = done
+    process.running = true
+  }
+
+  // Sends `text` to the Dot. `done` gets "" or what went wrong.
+  function send(text, done) {
+    if (sender.running) { if (done) done("busy"); return }
+    sender.done = done
+    sender.input = String(text)
+    // The room was checked when the conversation was read: one request sends.
+    sender.command = room ? [script, "send", "--room", room, "-"] : [script, "send", "-"]
+    sender.running = true
+  }
+
+  function problem(code, text) {
+    if (code === 0) return ""
+    return String(text || "").trim().slice(0, 300) || "exit " + code
+  }
+
+  // A read that failed, a refused one among them, holds the automatic reads
+  // back for a minute, so they do not pile onto a service that is saying no.
+  // `now` reads anyway, for someone opening the panel.
+  function refresh(now) {
+    if (fetch.running) return
+    if (!now && Date.now() < pausedUntil) return
+    fetch.command = room ? [script, "messages", room, member] : [script, "messages"]
+    fetch.running = true
+  }
+
+  function sent() {
+    sentAt = Date.now()
+    // Nothing is read in the background for a reply nobody is shown.
+    watching = widgets.some(function(w) { return w.openOnReply || w.panelOpen })
+    poll.interval = 2000
+    poll.restart()
+    refresh()
+  }
+
+  function toggleCard() {
+    var widget = focusedWidget()
+    if (widget) widget.toggleCard()
+  }
+
+  function openLink(href) {
+    var url = Markup.link(href)
+    if (url) Qt.openUrlExternally(url)
+  }
+
+  // An image the script downloaded, in whatever shows images.
+  function openFile(path) {
+    if (/^\/[^\s?#%]*\/pomartel\.dot-companion\/files\/[a-zA-Z0-9_~-]+$/.test(String(path)))
+      Quickshell.execDetached(["xdg-open", String(path)])
+  }
+
+  // Opens the Dot's conversation: in the ChatGPT desktop app when it is
+  // running, which takes it as a codex://dots link; in the browser otherwise,
+  // with the program `command` when the widget is set up with one. It is run
+  // as it is, given the address, without a shell reading it.
+  function openDot(command) {
+    Quickshell.execDetached(["sh", "-c",
+      'if pgrep -x ChatGPT >/dev/null 2>&1 && command -v chatgpt >/dev/null 2>&1; then exec chatgpt codex://dots; fi; '
+      + 'case $2 in "") exec xdg-open "$1" ;; "~/"*) exec "$HOME/${2#??}" "$1" ;; *) exec "$2" "$1" ;; esac',
+      "dot", "https://chatgpt.com/dots", String(command || "")])
+  }
+
+  // Signs Codex in to ChatGPT in a terminal, or shows where to get Codex.
+  function signIn() {
+    Quickshell.execDetached(["sh", "-c",
+      'if ! command -v codex >/dev/null 2>&1; then exec xdg-open https://developers.openai.com/codex/cli; fi; '
+      + 'if command -v omarchy-launch-floating-terminal-with-presentation >/dev/null 2>&1; then '
+      + 'exec omarchy-launch-floating-terminal-with-presentation codex login; fi; '
+      + 'exec xdg-terminal-exec -e codex login'])
+  }
+
+  function loadOlder() {
+    if (older.running || reachedStart || !room || messages.length === 0) return
+    if (Date.now() < pausedUntil) return
+    older.command = [script, "messages", room, member, messages[0].id]
+    older.running = true
+  }
+
+  function applyOlder(code, text) {
+    var data = code === 0 ? Model.parse(text) : null
+    if (!data) { pausedUntil = Date.now() + 60000; return }
+    var merged = Model.merge(messages, data.items, 600)
+    // Nothing new: the first message is in, or no more are kept.
+    if (merged === messages || merged[0].id === messages[0].id) reachedStart = true
+    else messages = merged
+  }
+
+  function apply(code, text) {
+    var data = code === 0 ? Model.parse(text) : null
+    failed = !data
+    signedOut = code === 3
+    // Signed out, the panel keeps looking, to open up once the sign-in is done.
+    pausedUntil = data ? 0 : Date.now() + (signedOut ? 4000 : 60000)
+    if (!data) {
+      // Look the conversation up again next time, in case it changed.
+      room = ""
+      member = ""
+      return
+    }
+    room = data.room
+    member = data.member
+    if (data.name) name = data.name
+    if (data.avatar) {
+      avatar = data.avatar
+      avatarVersion++
+    }
+    // Only the reply to a message sent from here announces itself.
+    var count = watching ? Model.fresh(data.items, lastId, true) : 0
+    if (data.items.length) lastId = data.items[data.items.length - 1].id
+    // An unchanged conversation is left alone, and so is what draws it.
+    var merged = Model.merge(messages, data.items, 600)
+    if (merged !== messages) messages = merged
+    loaded = true
+    if (count <= 0) return
+    if (widgets.some(function(w) { return w.panelOpen })) return
+    var widget = focusedWidget()
+    if (widget) widget.showReply()
+  }
+
+  FileView {
+    id: backendFile
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/defaults/dictation"
+    watchChanges: true
+    onFileChanged: reload()
+    blockLoading: true
+    printErrors: false
+  }
+
+  Process {
+    id: starter
+    property var done: null
+    command: ["omarchy-dictation", "start"]
+    stdout: StdioCollector {}
+    stderr: StdioCollector { id: startError }
+    onExited: function(code) { if (done) done(root.problem(code, startError.text)) }
+  }
+
+  Process {
+    id: stopper
+    property var done: null
+    command: ["omarchy-dictation", "stop"]
+    stdout: StdioCollector {}
+    stderr: StdioCollector { id: stopError }
+    onExited: function(code) { if (done) done(root.problem(code, stopError.text)) }
+  }
+
+  Process {
+    id: sender
+    property var done: null
+    property string input: ""
+    stdinEnabled: true
+    onStarted: { write(input); input = ""; stdinEnabled = false }
+    stdout: StdioCollector {}
+    stderr: StdioCollector { id: sendError }
+    onExited: function(code) {
+      stdinEnabled = true
+      if (code === 0) root.sent()
+      if (code === 3) root.signedOut = true
+      if (done) done(root.problem(code, sendError.text))
+    }
+  }
+
+  Process {
+    id: codexCheck
+    command: ["sh", "-c", "command -v codex"]
+    stdout: StdioCollector {}
+    onExited: function(code) { root.codexInstalled = code === 0 }
+  }
+
+  Process {
+    id: older
+    stdout: StdioCollector { id: olderOutput }
+    stderr: StdioCollector {}
+    onExited: function(code) { root.applyOlder(code, olderOutput.text) }
+  }
+
+  Process {
+    id: fetch
+    stdout: StdioCollector { id: output }
+    stderr: StdioCollector {}
+    onExited: function(code) { root.apply(code, output.text) }
+  }
+
+  // The Dot answers within the minute after a send: poll faster until then.
+  Timer {
+    id: poll
+    interval: 2000
+    repeat: true
+    running: root.watching
+    onTriggered: {
+      var since = Date.now() - root.sentAt
+      if (since >= 300000) { root.watching = false; return }
+      interval = since < 60000 ? 2000 : 5000
+      root.refresh()
+    }
+  }
+
+  ShellIpc {
+    target: "pomartel.dot-companion"
+    function sent(): void { root.sent() }
+    function refresh(): void { root.refresh() }
+    function toggle(): void { root.toggleCard() }
+    function open(): void { var w = root.focusedWidget(); if (w) w.open() }
+    function close(): void { root.widgets.forEach(function(w) { w.close() }) }
+    function dictate(): void { var w = root.focusedWidget(); if (w) w.dictate() }
+    function cancel(): void { var w = root.focusedWidget(); if (w) w.cancelDictation() }
+  }
+}

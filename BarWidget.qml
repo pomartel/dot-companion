@@ -1,0 +1,649 @@
+import QtQuick
+import QtQuick.Controls
+import Quickshell
+import Quickshell.Wayland
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+// A click shows the conversation, with a field to write to the Dot and a
+// microphone that dictates into it with Omarchy's dictation; nothing goes out
+// until the send button or Enter says so. A reply opens the same panel,
+// without taking the keyboard.
+//
+// `omarchy-shell pomartel.dot-companion dictate`, bound to a key, dictates with the panel
+// closed: once to start, once more to send what was said. `cancel` drops it.
+//
+// Settings, in the widget's shell.json entry:
+//   "openOnReply": false        keeps the panel closed when a reply comes in
+//   "replyAutoCloseSeconds"     how long a panel a reply opened stays: 8
+//                               unless set, up to 600, 0 to leave it open
+//   "language"                  the panel's language, as "fr": one of the
+//                               catalogs in i18n; Omarchy's unless set
+//   "openCommand"               the program that opens the Dot in the browser,
+//                               given its address; the default browser unless
+//                               set
+//   "panelWidth", "panelHeight" the panel's size: 360 to 1000 (380 unless
+//                               set) and 280 to 1200 (560 unless set); the
+//                               height is the most it grows to before the
+//                               conversation scrolls
+BarWidget {
+  id: root
+
+  // Secondary text, readable on light themes too.
+  readonly property color faint: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.62)
+  moduleName: "pomartel.dot-companion"
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  readonly property var service: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
+  readonly property var messages: service ? service.messages : []
+  readonly property string dotName: service && service.name ? service.name : strings.t("title")
+  property bool panelOpen: false
+  // What the bar asks of a widget with a panel, to open it from a key:
+  // `open`, `close` and `opened`.
+  readonly property bool opened: panelOpen
+  function open() { openPanel() }
+  // Opened by a reply: the panel leaves the keyboard with the window in use
+  // until it is clicked, and goes away by itself.
+  property bool quiet: false
+  // "recording" while the microphone listens, "landing" while the dictated
+  // text is on its way to the field, "sending" while it goes out.
+  property string phase: ""
+  readonly property bool openOnReply: setting("openOnReply", true) !== false
+  readonly property int replyAutoCloseSeconds: {
+    var seconds = Number(setting("replyAutoCloseSeconds", 8))
+    return isNaN(seconds) ? 8 : Math.max(0, Math.min(600, Math.round(seconds)))
+  }
+  readonly property string openCommand: String(setting("openCommand", "") || "")
+  readonly property int panelWidth: Math.max(360, Math.min(1000, Math.round(Number(setting("panelWidth", 380))) || 380))
+  readonly property int panelHeight: Math.max(280, Math.min(1200, Math.round(Number(setting("panelHeight", 560))) || 560))
+  // The dictation was ended with the send button: what was said goes out.
+  property bool sendWhenLanded: false
+  // A dictation started with the panel closed: what was said lands in a field
+  // that is not shown, and goes out at once.
+  property bool headless: false
+  readonly property bool canDictate: service !== null && service.dictationAvailable
+  readonly property var landingField: headless ? catcher : field
+  // What was dictated with the panel closed is on its way out.
+  property bool sendingUnseen: false
+  // The bar icon shows a dictation the closed panel cannot: lit while it
+  // records, fading in and out until the message is sent.
+  readonly property bool listening: headless && phase === "recording"
+  readonly property bool delivering: (headless && phase === "landing") || sendingUnseen
+  // Escape during a dictation: what was said is dropped when it lands.
+  property bool dropped: false
+  property string problem: ""
+  readonly property bool signedOut: service !== null && service.signedOut
+
+  onServiceChanged: if (service) service.registerWidget(root)
+  Component.onCompleted: if (service) service.registerWidget(root)
+  Component.onDestruction: {
+    if (phase === "recording" && service) service.dictation("stop", null)
+    if (service) service.unregisterWidget(root)
+  }
+
+  function close() {
+    // Text still on its way would be typed into the window underneath.
+    if (phase === "landing") { dropped = true; return }
+    if (phase === "recording") {
+      dropped = true
+      finishDictation()
+      return
+    }
+    panelOpen = false
+    quiet = false
+  }
+
+  // A click in a panel a reply opened makes it an ordinary one.
+  function engage() {
+    if (!quiet) return
+    quiet = false
+  }
+
+  function openPanel() {
+    // Opened during a dictation without it, the panel takes it over.
+    if (phase === "recording") headless = false
+    quiet = false
+    panelOpen = true
+    if (service) service.refresh(true)
+  }
+
+  function toggleCard() {
+    if (panelOpen) close()
+    else openPanel()
+  }
+
+  function showReply() {
+    if (panelOpen || !openOnReply) return
+    quiet = true
+    panelOpen = true
+  }
+
+  // The `dictate` command: starts a dictation, or ends the one going on.
+  function dictate() {
+    if (phase === "recording") finishDictation()
+    else startDictation(!panelOpen)
+  }
+
+  function cancelDictation() {
+    if (phase !== "recording") return
+    dropped = true
+    finishDictation()
+  }
+
+  function startDictation(hidden) {
+    if (!canDictate || phase !== "") return
+    headless = hidden === true
+    problem = ""
+    dropped = false
+    sendWhenLanded = false
+    phase = "recording"
+    service.dictation("start", function(error) {
+      if (!error || root.phase !== "recording") return
+      root.phase = ""
+      root.headless = false
+      root.problem = error
+      root.openPanel()
+    })
+  }
+
+  // The dictation types what it heard into the focused window, so the field
+  // takes the keyboard first.
+  function finishDictation() {
+    if (phase !== "recording") return
+    phase = "landing"
+    if (!headless && !panelOpen) openPanel()
+    focusWait.tries = 0
+    focusWait.restart()
+  }
+
+  function endLanding() {
+    landed.stop()
+    silence.stop()
+    var text = landingField.text
+    var drop = dropped
+    var go = sendWhenLanded
+    var hidden = headless
+    phase = ""
+    dropped = false
+    sendWhenLanded = false
+    headless = false
+    if (hidden) {
+      catcher.text = ""
+      if (!drop && /\S/.test(text)) sendUnseen(text)
+    } else if (drop) {
+      field.text = ""
+      close()
+    } else if (go && /\S/.test(text)) {
+      send()
+    }
+  }
+
+  // Sends what was dictated with the panel closed. Should it fail, the panel
+  // opens with the text still there to send again.
+  function sendUnseen(text) {
+    if (!service) return
+    sendingUnseen = true
+    service.send(text, function(error) {
+      root.sendingUnseen = false
+      // Sent: the icon opens its eyes for a moment.
+      if (!error) { sentWink.restart(); return }
+      field.text = text
+      root.problem = error
+      root.openPanel()
+    })
+  }
+
+  // Enter and the send button. During a dictation they end it and send what
+  // was said along with what was written.
+  function submit() {
+    if (phase === "recording") {
+      sendWhenLanded = true
+      finishDictation()
+    } else {
+      send()
+    }
+  }
+
+  function send() {
+    var text = field.text
+    if (!service || phase !== "" || !/\S/.test(text)) return
+    problem = ""
+    phase = "sending"
+    service.send(text, function(error) {
+      root.phase = ""
+      if (error) root.problem = error
+      else field.text = ""
+    })
+  }
+
+  Timer {
+    id: focusWait
+    property int tries: 0
+    interval: 100
+    repeat: true
+    onTriggered: {
+      tries++
+      var target = root.landingField
+      if (!target.activeFocus && tries < 15) { target.forceActiveFocus(); return }
+      stop()
+      silence.interval = 30000
+      silence.restart()
+      if (root.service) root.service.dictation("stop", function(error) {
+        if (error) root.problem = error
+        // Nothing was said if nothing lands now. Some dictation transcribes
+        // after its command returns, and gets longer.
+        if (root.phase === "landing" && !landed.running) {
+          silence.interval = root.service && root.service.dictationTypesBeforeReturning ? 700 : 10000
+          silence.restart()
+        }
+      })
+    }
+  }
+  // What was said has landed once the field has been still for a moment.
+  Timer { id: landed; interval: 600; onTriggered: root.endLanding() }
+  // Nothing was heard.
+  Timer { id: silence; interval: 30000; onTriggered: root.endLanding() }
+
+  Timer { id: sentWink; interval: 1500 }
+
+  Strings { id: strings; language: String(root.setting("language", "") || "") }
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    labelVisible: false
+    hasVisualContent: true
+    fixedWidth: vertical ? -1 : Style.bar.iconSlot
+    fixedHeight: vertical ? Style.bar.iconSlot : -1
+    onPressed: function(mouseButton) {
+      if (mouseButton === Qt.LeftButton || mouseButton === Qt.RightButton) root.toggleCard()
+    }
+
+    DotIcon {
+      anchors.centerIn: parent
+      width: Style.bar.iconCanvas
+      height: Style.bar.iconCanvas
+      scale: button.pressScale
+      color: root.listening || root.delivering ? Commons.Color.accent : button.foreground
+      awake: button.tooltipHovered || root.listening || root.panelOpen || sentWink.running
+      // Still, lit, with animations turned off.
+      SequentialAnimation on opacity {
+        running: root.delivering && Style.duration(450) > 0
+        loops: Animation.Infinite
+        alwaysRunToEnd: true
+        NumberAnimation { to: 0.35; duration: Style.duration(450); easing.type: Easing.OutCubic }
+        NumberAnimation { to: 1; duration: Style.duration(450); easing.type: Easing.OutCubic }
+      }
+    }
+  }
+
+  // What the open panel shows follows the conversation, wherever a message
+  // was sent from.
+  Timer {
+    interval: 5000
+    repeat: true
+    running: root.panelOpen && root.service !== null
+    onTriggered: root.service.refresh()
+  }
+
+  // A panel a reply opened goes away by itself, unless the pointer is on it.
+  Timer {
+    interval: Math.max(1, root.replyAutoCloseSeconds) * 1000
+    running: root.replyAutoCloseSeconds > 0 && root.panelOpen && root.quiet && !cardHover.hovered
+    onTriggered: root.close()
+  }
+
+  // Omarchy's dictation types into whatever has the keyboard. With the panel
+  // closed, this takes it for the moment the words arrive, showing nothing.
+  PanelWindow {
+    visible: root.headless && root.phase === "landing"
+    screen: root.QsWindow.window ? root.QsWindow.window.screen : null
+    implicitWidth: 1
+    implicitHeight: 1
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-dot-dictation"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+
+    TextArea {
+      id: catcher
+      width: 1
+      height: 1
+      opacity: 0
+      textFormat: TextEdit.PlainText
+      background: null
+      onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
+      Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
+          // Omarchy pastes this way when the last window was a terminal.
+          catcher.paste()
+          event.accepted = true
+        }
+      }
+    }
+  }
+
+  KeyboardPanel {
+    id: panel
+    anchorItem: root
+    bar: root.bar
+    owner: root
+    open: root.panelOpen
+    focusTarget: field
+    yielding: root.quiet
+    contentWidth: panel.fittedContentWidth(Style.space(root.panelWidth))
+    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(root.panelHeight))
+    // What the panel may be tall, on a screen too short for panelHeight too.
+    readonly property real heightCap: availableCardHeight > 0
+      ? Math.min(Style.space(root.panelHeight), availableCardHeight) : Style.space(root.panelHeight)
+
+    Column {
+      id: column
+      width: parent.width
+      spacing: Style.space(10)
+
+      HoverHandler { id: cardHover }
+      TapHandler {
+        acceptedButtons: Qt.AllButtons
+        onPressedChanged: if (pressed) root.engage()
+      }
+
+      Item {
+        id: header
+        width: parent.width
+        height: Math.max(title.implicitHeight, avatar.height)
+
+        Image {
+          id: avatar
+          readonly property bool ready: status === Image.Ready
+          opacity: ready ? 1 : 0
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(22)
+          height: Style.space(22)
+          // The file keeps its path when the avatar changes.
+          source: root.service && root.service.avatar
+            ? "file://" + root.service.avatar + "?" + root.service.avatarVersion : ""
+          sourceSize: Qt.size(Style.space(44), Style.space(44))
+          fillMode: Image.PreserveAspectFit
+          asynchronous: true
+          cache: false
+        }
+        Text {
+          id: title
+          // Anchored, for the header to mirror in a right-to-left language.
+          anchors.left: parent.left
+          anchors.leftMargin: avatar.ready ? avatar.width + Style.space(8) : 0
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: root.dotName
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+        }
+        Text {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: strings.t("open")
+          color: openArea.containsMouse ? Commons.Color.popups.text : root.faint
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          MouseArea {
+            id: openArea
+            anchors.fill: parent
+            anchors.margins: -Style.space(4)
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (root.service) root.service.openDot(root.openCommand)
+              root.close()
+            }
+          }
+        }
+      }
+
+      Text {
+        visible: root.messages.length === 0 && !root.signedOut
+        width: parent.width
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
+        text: !root.service || root.service.failed ? strings.t("unreachable")
+          : root.service.loaded ? strings.t("empty") : strings.t("loading")
+        color: Commons.Color.muted
+        font.family: Style.font.family
+        font.pixelSize: Style.font.body
+      }
+
+      // Without a ChatGPT session to borrow from Codex, the panel asks for one.
+      Column {
+        visible: root.signedOut
+        width: parent.width
+        topPadding: Style.space(18)
+        bottomPadding: Style.space(14)
+        spacing: Style.space(10)
+
+        DotIcon {
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: Style.space(40)
+          height: width
+          color: Commons.Color.popups.text
+        }
+
+        Text {
+          width: parent.width
+          horizontalAlignment: Text.AlignHCenter
+          textFormat: Text.PlainText
+          text: strings.t("signInTitle")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          font.bold: true
+        }
+
+        Text {
+          width: parent.width
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.Wrap
+          textFormat: Text.PlainText
+          text: strings.t(root.service && root.service.codexInstalled ? "signInBody" : "codexMissing")
+          color: root.faint
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        Rectangle {
+          anchors.horizontalCenter: parent.horizontalCenter
+          width: signInLabel.implicitWidth + Style.space(16) * 2
+          height: signInLabel.implicitHeight + Style.space(8) * 2
+          radius: height / 2
+          color: signInArea.containsMouse ? Util.mix(Commons.Color.accent, Commons.Color.popups.text, 0.15)
+            : Commons.Color.accent
+
+          Text {
+            id: signInLabel
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: strings.t(root.service && root.service.codexInstalled ? "signIn" : "getCodex")
+            color: Commons.Color.popups.background
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+          }
+
+          MouseArea {
+            id: signInArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (root.service) root.service.signIn()
+              root.close()
+            }
+          }
+        }
+      }
+
+      Conversation {
+        visible: root.messages.length > 0
+        width: parent.width
+        // The room panelHeight leaves once the rest of the panel is in.
+        maxHeight: Math.max(Style.space(80), panel.heightCap - panel.verticalContentInset
+          - header.height - composer.height - column.spacing * 2
+          - (note.visible ? note.height + column.spacing : 0))
+        messages: root.messages
+        service: root.service
+        strings: strings
+      }
+
+      // The message box as chatgpt.com draws it: a pill holding the text, a
+      // microphone to dictate into it, and a round button to send.
+      Rectangle {
+        id: composer
+        visible: !root.signedOut
+        readonly property real buttonSize: Style.space(26)
+        width: parent.width
+        height: Math.max(field.implicitHeight, buttonSize + Style.space(5) * 2)
+        radius: Math.min(height / 2, Style.space(19))
+        color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
+
+        TextArea {
+          id: field
+          anchors.left: parent.left
+          anchors.right: microphone.left
+          anchors.verticalCenter: parent.verticalCenter
+          wrapMode: TextEdit.Wrap
+          textFormat: TextEdit.PlainText
+          readOnly: root.phase === "sending"
+          placeholderText: root.phase === "recording" || root.phase === "landing" ? strings.t("listening")
+            : root.phase === "sending" ? strings.t("sending") : strings.t("message")
+          placeholderTextColor: root.faint
+          color: Commons.Color.popups.text
+          selectionColor: Style.selectionFillFor(Commons.Color.popups.text, Commons.Color.accent)
+          selectedTextColor: Commons.Color.popups.text
+          font.family: Qt.application.font.family
+          font.pixelSize: Style.font.subtitle
+          leftPadding: Style.space(14)
+          rightPadding: Style.space(6)
+          topPadding: Style.space(8)
+          bottomPadding: Style.space(8)
+          background: null
+          onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
+          onPressed: root.engage()
+          Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) {
+              if (root.phase === "landing") root.dropped = true
+              else root.close()
+              event.accepted = true
+            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+              root.submit()
+              event.accepted = true
+            } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
+              // Omarchy pastes this way when the last window was a terminal.
+              field.paste()
+              event.accepted = true
+            }
+          }
+        }
+
+        // A click starts a dictation and another ends it, leaving what was
+        // said in the field.
+        Item {
+          id: microphone
+          readonly property bool live: root.phase === "recording"
+          anchors.right: sendButton.left
+          anchors.rightMargin: root.canDictate ? Style.space(4) : 0
+          anchors.bottom: sendButton.bottom
+          visible: root.canDictate
+          width: root.canDictate ? composer.buttonSize : 0
+          height: composer.buttonSize
+
+          // While it records: a stop square in a ring, as chatgpt.com draws it.
+          Rectangle {
+            anchors.fill: parent
+            visible: microphone.live
+            radius: width / 2
+            color: "transparent"
+            border.width: Math.max(1, Style.space(1.5))
+            border.color: Commons.Color.accent
+          }
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: microphone.live ? "\u{F04DB}" : "\u{F036C}"
+            color: microphone.live ? Commons.Color.accent
+              : microphoneArea.containsMouse ? Commons.Color.popups.text : root.faint
+            font.family: Style.font.family
+            font.pixelSize: microphone.live ? Style.font.title : Style.font.heading
+          }
+          MouseArea {
+            id: microphoneArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onPressed: {
+              root.engage()
+              field.forceActiveFocus()
+              if (root.phase === "recording") root.finishDictation()
+              else if (root.phase === "") root.startDictation()
+            }
+          }
+        }
+
+        Rectangle {
+          id: sendButton
+          // During a dictation it ends it and sends what was said.
+          readonly property bool ready: root.phase === "recording" || (root.phase === "" && /\S/.test(field.text))
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(5)
+          anchors.bottom: parent.bottom
+          anchors.bottomMargin: Style.space(5)
+          width: composer.buttonSize
+          height: composer.buttonSize
+          radius: width / 2
+          // With nothing to send it keeps its color, only fainter.
+          color: ready ? Commons.Color.accent : Util.mix(composer.color, Commons.Color.accent, 0.4)
+          scale: sendArea.pressed && ready ? 0.94 : 1
+          Behavior on scale {
+            NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+          }
+
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: "\u{F005D}"
+            color: Commons.Color.popups.background
+            font.family: Style.font.family
+            font.pixelSize: Style.font.title
+          }
+          MouseArea {
+            id: sendArea
+            anchors.fill: parent
+            cursorShape: sendButton.ready ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: {
+              root.engage()
+              root.submit()
+              field.forceActiveFocus()
+            }
+          }
+        }
+      }
+
+      Text {
+        id: note
+        visible: root.problem !== "" && !root.signedOut
+        width: parent.width
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
+        text: root.problem
+        color: Commons.Color.urgent
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+      }
+    }
+  }
+}

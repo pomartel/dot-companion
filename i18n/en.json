@@ -1,0 +1,17 @@
+{
+  "title": "Dot",
+  "open": "Open in ChatGPT",
+  "loading": "Loading…",
+  "empty": "No messages yet.",
+  "unreachable": "The Dot could not be reached.",
+  "message": "Send a message",
+  "listening": "Listening…",
+  "sending": "Sending…",
+  "signInTitle": "Sign in to ChatGPT",
+  "signInBody": "Dot uses the ChatGPT session of Codex. Sign in with Codex to see your conversation.",
+  "signIn": "Sign in with Codex",
+  "codexMissing": "Dot uses the ChatGPT session of Codex. Install Codex, then sign in with your ChatGPT account.",
+  "getCodex": "Get Codex",
+  "loadingOlder": "Loading earlier messages…",
+  "call": "Call · %1"
+}

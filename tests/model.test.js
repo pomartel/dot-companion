@@ -1,0 +1,67 @@
+// node tests/model.test.js
+const assert = require("assert"), fs = require("fs"), path = require("path"), vm = require("vm")
+function load(name) {
+  const context = {}
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", name), "utf8").replace(/^\.pragma library/, ""), context)
+  return context
+}
+const Markup = load("Markup.js"), Model = load("Model.js")
+
+// Markup from the network never becomes a tag.
+assert.strictEqual(Markup.render('<img src="https://example.invalid/t">'), '&lt;img src="https://example.invalid/t"&gt;')
+assert.strictEqual(Markup.render("a <b>b</b> & c"), "a &lt;b&gt;b&lt;/b&gt; &amp; c")
+assert.strictEqual(Markup.render('[x](https://a.test/"onclick="y)'), '[x](https://a.test/"onclick="y)')
+assert.strictEqual(Markup.render("[x](javascript:alert(1))"), "[x](javascript:alert(1))")
+assert.strictEqual(Markup.render("**bold** and *ital* and ~~not~~ and `code`"), "<b>bold</b> and <i>ital</i> and <s>not</s> and code")
+assert.strictEqual(Markup.render("# Title\n- one\n* two"), "<b>Title</b><br>• one<br>• two")
+assert.strictEqual(Markup.render("[link](<https://a.test/?a=1&b=2>)"), '<a href="https://a.test/?a=1&amp;b=2">link</a>')
+assert.strictEqual(Markup.render("2 * 3 * 4"), "2 * 3 * 4")
+assert.strictEqual(Markup.link("https://a.test/?a=1&amp;b=2"), "https://a.test/?a=1&b=2")
+assert.strictEqual(Markup.link("file:///etc/passwd"), "")
+assert.strictEqual(Markup.link('https://a.test/" x'), "")
+
+const m = (id, dot) => ({id, dot, at: "2026-12-08T20:00:00Z", text: "t"})
+assert.strictEqual(Model.parse("nope"), null)
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m; rm", items: []})), null)
+const parsed = Model.parse(JSON.stringify({room: "r1", member: "m1", items: [m("a", true), {id: "b c", text: "x"}, {id: "d", text: 5}]}))
+assert.strictEqual(parsed.items.length, 1)
+assert.strictEqual(parsed.name, "")
+const named = Model.parse(JSON.stringify({room: "r", member: "m", name: " Dac\n<b> ", avatar: "/home/u/.cache/pomartel.dot-companion/avatar", items: []}))
+assert.strictEqual(named.name, "Dac <b>")
+assert.strictEqual(named.avatar, "/home/u/.cache/pomartel.dot-companion/avatar")
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", name: 5, avatar: "https://x.test/pomartel.dot-companion/avatar", items: []})).avatar, "")
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", avatar: "/etc/passwd", items: []})).avatar, "")
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", items: Array.from({length: 40}, (_, i) => m("i" + i, false))})).items.length, 32)
+
+const withFiles = Model.parse(JSON.stringify({room: "r", member: "m", items: [{id: "a", text: "", files: [
+  {kind: "image", id: "f1", name: "a.png", path: "/home/u/.cache/pomartel.dot-companion/files/f1", w: 4, h: 2},
+  {kind: "image", id: "f2", name: "b.png", path: "/etc/passwd"},
+  {kind: "image", id: "f3", name: "c.png", path: "/home/u/.cache/pomartel.dot-companion/files/f1"},
+  {kind: "link", id: "f4", name: "A", url: "https://a.test/"},
+  {kind: "link", id: "f5", name: "B", url: "file:///etc/passwd"},
+  {kind: "call", id: "f6", seconds: 93.4},
+  {kind: "file", id: "f7", name: "a\n.pdf", url: "https://a.test/"},
+  {kind: "script", id: "f8"}]}]})).items[0]
+assert.strictEqual(withFiles.files.map(f => f.kind + ":" + f.id).join(), "image:f1,link:f4,call:f6,file:f7")
+assert.strictEqual(withFiles.files[2].seconds, 93)
+assert.strictEqual(withFiles.files[3].name, "a .pdf")
+assert.strictEqual(withFiles.files[3].url, undefined)
+assert.notStrictEqual(withFiles.sig, "")
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", items: [m("a", true)]})).items[0].sig, "")
+
+const items = [m("a", true), m("b", false), m("c", true), m("d", true)]
+assert.strictEqual(Model.fresh(items, "b", false), 2)
+assert.strictEqual(Model.fresh(items, "d", true), 0)
+assert.strictEqual(Model.fresh(items, "gone", false), 3)
+assert.strictEqual(Model.fresh(items, "", false), 0)
+assert.strictEqual(Model.fresh(items, "", true), 2)
+assert.strictEqual(Model.fresh([m("a", true)], "", true), 0)
+const at = (id, t, text) => ({id, dot: false, at: "2026-12-08T20:0" + t + ":00Z", text: text || "t"})
+const store = [at("b", 2), at("c", 3)]
+assert.strictEqual(Model.merge(store, [at("c", 3)], 10), store)
+assert.strictEqual(Model.merge(store, [at("a", 1)], 10).map(m => m.id).join(), "a,b,c")
+assert.strictEqual(Model.merge(store, [at("d", 4), at("c", 3)], 10).map(m => m.id).join(), "b,c,d")
+assert.strictEqual(Model.merge(store, [at("c", 3, "edited")], 10)[1].text, "edited")
+assert.strictEqual(Model.merge(store, [Object.assign(at("c", 3), {sig: "x"})], 10)[1].sig, "x")
+assert.strictEqual(Model.merge(store, [at("a", 1), at("d", 4)], 3).map(m => m.id).join(), "b,c,d")
+console.log("ok")

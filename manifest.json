@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "pomartel.dot-companion",
+  "name": "Omarchy Dot Companion",
+  "version": "1.0.0",
+  "author": "pomartel",
+  "description": "Write or dictate to your ChatGPT Dot from the bar and read its replies",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Dot Companion",
+    "description": "Click for the conversation with your Dot, to write or dictate to it",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
