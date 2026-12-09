@@ -41,6 +41,8 @@ BarWidget {
   property bool panelOpen: false
   // The panel shows the widget's settings instead of the conversation.
   property bool settingsOpen: false
+  // The menu under the Dot's name: open in ChatGPT, settings.
+  property bool menuOpen: false
 
   // Changes the widget's shell.json entry: a null value takes the setting out.
   function save(values) {
@@ -101,7 +103,7 @@ BarWidget {
   onServiceChanged: if (service) service.registerWidget(root)
   onPanelOpenChanged: {
     if (panelOpen) pet.perform("waving")
-    else settingsOpen = false
+    else { settingsOpen = false; menuOpen = false }
   }
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
@@ -727,7 +729,7 @@ BarWidget {
         radius: height / 2
         color: Commons.Color.popups.background
         border.width: 1
-        border.color: Util.alpha(Commons.Color.popups.text, titleArea.containsMouse ? 0.35 : 0.18)
+        border.color: Util.alpha(Commons.Color.popups.text, titleArea.containsMouse || root.menuOpen ? 0.35 : 0.18)
         Row {
           id: naming
           anchors.centerIn: parent
@@ -751,49 +753,98 @@ BarWidget {
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
           }
+          // A chevron: the name opens a menu.
+          Canvas {
+            id: chevron
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(8)
+            height: Style.space(5)
+            readonly property color tint: Commons.Color.popups.text
+            onTintChanged: requestPaint()
+            rotation: root.menuOpen ? 180 : 0
+            onPaint: {
+              var ctx = getContext("2d")
+              ctx.reset()
+              ctx.strokeStyle = tint
+              ctx.lineWidth = Math.max(1.2, width / 6)
+              ctx.lineCap = "round"
+              ctx.lineJoin = "round"
+              ctx.beginPath()
+              ctx.moveTo(1, 1)
+              ctx.lineTo(width / 2, height - 1)
+              ctx.lineTo(width - 1, 1)
+              ctx.stroke()
+            }
+          }
         }
         MouseArea {
           id: titleArea
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: {
+          onClicked: root.menuOpen = !root.menuOpen
+        }
+      }
+      // The Dot itself opens the same menu.
+      MouseArea {
+        x: Math.round((parent.width - width) / 2)
+        y: 0
+        width: pet.shown ? pet.width : avatar.width
+        height: header.figure
+        visible: header.figure > 0
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.menuOpen = !root.menuOpen
+      }
+    }
+
+    // A click anywhere else closes the menu.
+    MouseArea {
+      z: 2
+      visible: root.menuOpen
+      x: -panel.padding
+      y: column.y
+      width: parent.width + panel.padding * 2
+      height: parent.height + panel.padding * 2
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onPressed: root.menuOpen = false
+    }
+
+    BorderSurface {
+      id: menu
+      z: 3
+      visible: root.menuOpen
+      width: Math.max(Style.space(150), Math.max(openRow.contentWidth, settingsRow.contentWidth)) + padding * 2
+      height: menuColumn.implicitHeight + padding * 2
+      x: Math.round(header.x + (header.width - width) / 2)
+      y: header.y + header.height + Style.space(4)
+      radius: Style.cornerRadius
+      color: Commons.Color.popups.background
+      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+      padding: Style.spacing.sm
+
+      Column {
+        id: menuColumn
+        x: menu.contentLeftInset
+        y: menu.contentTopInset
+        width: menu.width - menu.contentLeftInset - menu.contentRightInset
+        PopupMenuRow {
+          id: openRow
+          text: strings.t("open")
+          onTriggered: {
+            root.menuOpen = false
             if (root.service) root.service.openDot()
             root.close()
           }
         }
-        PanelToolTip { visible: titleArea.containsMouse; text: strings.t("open") }
-      }
-      // The settings, behind a gear, like the Todoist panel's.
-      Rectangle {
-        id: gear
-        // In the corner, as far from the top as from the side, framed like the
-        // name so it stays readable over the messages scrolling under it.
-        anchors.right: parent.right
-        y: panel.padding - Style.space(4)
-        anchors.rightMargin: -Style.space(4)
-        width: Style.space(28)
-        height: width
-        radius: width / 2
-        color: root.settingsOpen ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
-          : gearArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
-          : Commons.Color.popups.background
-        border.width: 1
-        border.color: Util.alpha(Commons.Color.popups.text, gearArea.containsMouse || root.settingsOpen ? 0.35 : 0.18)
-        GearIcon {
-          anchors.centerIn: parent
-          width: Style.space(16)
-          height: width
-          color: Commons.Color.popups.text
+        PopupMenuRow {
+          id: settingsRow
+          text: strings.t("settings")
+          checked: root.settingsOpen
+          onTriggered: {
+            root.menuOpen = false
+            root.settingsOpen = !root.settingsOpen
+          }
         }
-        MouseArea {
-          id: gearArea
-          anchors.fill: parent
-          hoverEnabled: true
-          cursorShape: Qt.PointingHandCursor
-          onClicked: root.settingsOpen = !root.settingsOpen
-        }
-        PanelToolTip { visible: gearArea.containsMouse; text: strings.t("settings") }
       }
     }
   }

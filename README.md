@@ -56,8 +56,9 @@ and after a gap of at least 15 minutes. “Today” and “Yesterday” follow t
 language. Older messages show the month and day, plus the year for previous
 years. Dates and times use the system locale.
 
-Click an image to open it in your image viewer. Click the Dot’s name to open
-the full conversation in the running ChatGPT desktop app, or in your browser.
+Click an image to open it in your image viewer. Click the Dot or its name to
+open its menu. **Open in ChatGPT** shows the full conversation in the running
+ChatGPT desktop app, or in your browser.
 
 ## Commands and keys
 
@@ -86,7 +87,7 @@ o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 
 ## Settings
 
-Click the gear in the header to change the settings. Omarchy saves them in the
+Choose **Settings** in the Dot’s menu to change the settings. Omarchy saves them in the
 widget entry in `~/.config/omarchy/shell.json`. This example opens the panel
 for eight seconds when a reply arrives.
 
