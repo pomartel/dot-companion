@@ -511,7 +511,7 @@ BarWidget {
         readonly property real room: Math.max(Style.space(120), panel.heightCap - panel.verticalContentInset
           + panel.topTrim - header.height - column.spacing)
         height: root.messages.length > 0
-          ? Math.min(room, conversation.height + composer.height - header.height - column.spacing)
+          ? Math.min(room, conversation.height - header.height - column.spacing)
           : Math.min(contentHeight, room)
         contentHeight: settingsColumn.implicitHeight + Style.space(6)
         clip: true
@@ -525,21 +525,25 @@ BarWidget {
         }
       }
 
-      // The conversation runs down to the message box, with no gap between.
-      Column {
+      // The conversation runs under the message box, which floats over its
+      // bottom: the messages show around the box as they scroll.
+      Item {
+        // What the conversation and the box show for, read from what they
+        // depend on: an item's `visible` follows its parent's too.
+        readonly property bool talking: root.messages.length > 0 && !root.settingsOpen
+        readonly property bool writing: !root.signedOut && !root.settingsOpen
         width: parent.width
-        spacing: 0
-        visible: conversation.visible || composer.visible
+        height: talking ? conversation.height : writing ? composer.height : 0
+        visible: talking || writing
 
         Conversation {
           id: conversation
-          visible: root.messages.length > 0 && !root.settingsOpen
+          visible: parent.talking
           topInset: header.height + column.spacing
-          bottomInset: column.spacing
+          bottomInset: (parent.writing ? composer.height : 0) + column.spacing
           width: parent.width
           // The room panelHeight leaves once the rest of the panel is in.
           maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
-            - composer.height
             - (note.visible ? note.height + column.spacing : 0))
           messages: root.messages
           service: root.service
@@ -550,7 +554,9 @@ BarWidget {
         // round button to send.
         Rectangle {
           id: composer
-          visible: !root.signedOut && !root.settingsOpen
+          z: 1
+          anchors.bottom: parent.bottom
+          visible: parent.writing
           readonly property real buttonSize: Style.space(26)
           width: parent.width
           height: Math.max(field.implicitHeight, buttonSize + Style.space(5) * 2)
