@@ -785,12 +785,12 @@ BarWidget {
           onClicked: root.menuOpen = !root.menuOpen
         }
       }
-      // In the settings, a way back to the conversation, level with the name.
+      // In the settings, a way back to the conversation, level with the Dot.
       Rectangle {
         id: back
         visible: root.settingsOpen
         anchors.left: parent.left
-        anchors.verticalCenter: badge.verticalCenter
+        y: Math.round(header.figure > 0 ? (header.figure - height) / 2 : badge.y + (badge.height - height) / 2)
         width: Style.space(28)
         height: width
         radius: width / 2
