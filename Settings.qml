@@ -11,7 +11,6 @@ ColumnLayout {
   // The bar widget: what it is set up with, and `save` to change it.
   required property var widget
   required property var strings
-  readonly property color faint: widget.faint
   spacing: Style.space(8)
 
   component Heading: Text {
@@ -29,14 +28,6 @@ ColumnLayout {
     font.family: Style.font.family
     font.pixelSize: Style.font.body
     elide: Text.ElideRight
-  }
-  component Detail: Text {
-    Layout.fillWidth: true
-    textFormat: Text.PlainText
-    color: root.faint
-    font.family: Style.font.family
-    font.pixelSize: Style.font.bodySmall
-    wrapMode: Text.WordWrap
   }
   component Rule: Rectangle {
     Layout.fillWidth: true
@@ -68,7 +59,6 @@ ColumnLayout {
       onModified: function(value) { root.widget.save({panelHeight: value}) }
     }
   }
-  Detail { text: root.strings.t("settingsSizeDetail") }
   RowLayout {
     Layout.fillWidth: true
     Layout.topMargin: Style.space(6)
@@ -77,7 +67,7 @@ ColumnLayout {
       Layout.preferredWidth: Style.space(170)
       showLabel: false
       value: String(root.widget.setting("language", "") || "")
-      options: [{value: "", label: root.strings.t("settingsLanguageOmarchy")},
+      options: [{value: "", label: root.strings.t("settingsLanguageAuto")},
         {value: "en", label: "English"}, {value: "fr", label: "Français"}]
       onChanged: function(value) { root.widget.save({language: value || null}) }
     }
@@ -94,7 +84,6 @@ ColumnLayout {
       onChanged: function(value) { root.widget.save({barIcon: value || null}) }
     }
   }
-  Detail { text: root.strings.t("settingsBarIconDetail") }
 
   Rule {}
 
@@ -124,5 +113,4 @@ ColumnLayout {
       onModified: function(value) { root.widget.save({replyTimeout: value}) }
     }
   }
-  Detail { text: root.strings.t("settingsReplyDetail") }
 }

@@ -489,7 +489,8 @@ BarWidget {
         Rectangle {
           id: gear
           anchors.right: parent.right
-          y: Math.round(naming.y + title.y + (title.height - height) / 2)
+          // Centered on the Dot's name, a little higher for the eye.
+          y: Math.round(naming.y + title.y + (title.height - height) / 2) - Style.space(3)
           width: Style.space(26)
           height: width
           radius: Style.cornerRadius

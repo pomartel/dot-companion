@@ -19,18 +19,15 @@
   "settingsPanel": "Panel and bar",
   "settingsWidth": "Width",
   "settingsHeight": "Maximum height",
-  "settingsSizeDetail": "In pixels. The panel fits a shorter conversation.",
   "settingsLanguage": "Language",
-  "settingsLanguageOmarchy": "Omarchy's",
   "settingsBarIcon": "Bar icon",
   "settingsBarIconCloud": "Cloud",
   "settingsBarIconPet": "The Dot's pet",
-  "settingsBarIconDetail": "The pet shows when the Dot's avatar is a Codex pet.",
   "settingsReplies": "Replies",
-  "settingsReplyShows": "A reply to a message sent from here",
+  "settingsReplyShows": "When the Dot replies",
   "settingsReplyPanel": "Opens the panel",
   "settingsReplySystem": "Sends a notification",
   "settingsReplyOff": "Does nothing",
   "settingsReplyTimeout": "Shown for (seconds)",
-  "settingsReplyDetail": "0 leaves the panel or notification until it is closed."
+  "settingsLanguageAuto": "Automatic"
 }

@@ -19,18 +19,15 @@
   "settingsPanel": "Panneau et barre",
   "settingsWidth": "Largeur",
   "settingsHeight": "Hauteur maximale",
-  "settingsSizeDetail": "En pixels. Le panneau s’ajuste à une conversation plus courte.",
   "settingsLanguage": "Langue",
-  "settingsLanguageOmarchy": "Celle d’Omarchy",
   "settingsBarIcon": "Icône de la barre",
   "settingsBarIconCloud": "Nuage",
   "settingsBarIconPet": "Le pet du Dot",
-  "settingsBarIconDetail": "Le pet s’affiche quand l’avatar du Dot est un pet Codex.",
   "settingsReplies": "Réponses",
-  "settingsReplyShows": "Une réponse à un message envoyé d’ici",
+  "settingsReplyShows": "Quand le Dot répond",
   "settingsReplyPanel": "Ouvre le panneau",
   "settingsReplySystem": "Envoie une notification",
   "settingsReplyOff": "Ne fait rien",
   "settingsReplyTimeout": "Affichée pendant (secondes)",
-  "settingsReplyDetail": "0 laisse le panneau ou la notification jusqu’à sa fermeture."
+  "settingsLanguageAuto": "Automatique"
 }
