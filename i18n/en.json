@@ -25,9 +25,9 @@
   "settingsBarIconPet": "The Dot's pet",
   "settingsReplies": "Replies",
   "settingsReplyShows": "When the Dot replies",
-  "settingsReplyPanel": "Opens the panel",
-  "settingsReplySystem": "Sends a notification",
-  "settingsReplyOff": "Does nothing",
+  "settingsReplyPanel": "Panel",
+  "settingsReplySystem": "Notification",
+  "settingsReplyOff": "Nothing",
   "settingsReplyTimeout": "Shown for (seconds)",
   "settingsLanguageAuto": "Automatic"
 }

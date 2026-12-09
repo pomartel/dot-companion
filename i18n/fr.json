@@ -25,9 +25,9 @@
   "settingsBarIconPet": "Le pet du Dot",
   "settingsReplies": "Réponses",
   "settingsReplyShows": "Quand le Dot répond",
-  "settingsReplyPanel": "Ouvre le panneau",
-  "settingsReplySystem": "Envoie une notification",
-  "settingsReplyOff": "Ne fait rien",
+  "settingsReplyPanel": "Panneau",
+  "settingsReplySystem": "Notification",
+  "settingsReplyOff": "Rien",
   "settingsReplyTimeout": "Affichée pendant (secondes)",
   "settingsLanguageAuto": "Automatique"
 }

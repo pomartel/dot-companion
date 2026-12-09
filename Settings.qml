@@ -42,21 +42,19 @@ ColumnLayout {
   RowLayout {
     Layout.fillWidth: true
     Name { text: root.strings.t("settingsWidth") }
-    UI.NumberField {
+    SizeControl {
       value: root.widget.panelWidth
-      from: 360; to: 1000; stepSize: 20
-      foreground: Commons.Color.popups.text
-      onModified: function(value) { root.widget.save({panelWidth: value}) }
+      from: 360; to: 1000
+      onValueModified: root.widget.save({panelWidth: value})
     }
   }
   RowLayout {
     Layout.fillWidth: true
     Name { text: root.strings.t("settingsHeight") }
-    UI.NumberField {
+    SizeControl {
       value: root.widget.panelHeight
-      from: 280; to: 1200; stepSize: 20
-      foreground: Commons.Color.popups.text
-      onModified: function(value) { root.widget.save({panelHeight: value}) }
+      from: 280; to: 1200
+      onValueModified: root.widget.save({panelHeight: value})
     }
   }
   RowLayout {
