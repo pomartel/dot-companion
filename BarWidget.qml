@@ -785,6 +785,52 @@ BarWidget {
           onClicked: root.menuOpen = !root.menuOpen
         }
       }
+      // In the settings, a way back to the conversation, level with the name.
+      Rectangle {
+        id: back
+        visible: root.settingsOpen
+        anchors.left: parent.left
+        anchors.verticalCenter: badge.verticalCenter
+        width: Style.space(28)
+        height: width
+        radius: width / 2
+        color: backArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
+          : Commons.Color.popups.background
+        border.width: 1
+        border.color: Util.alpha(Commons.Color.popups.text, backArea.containsMouse ? 0.35 : 0.18)
+        // An arrow pointing back, the other way in a right-to-left language.
+        Canvas {
+          anchors.centerIn: parent
+          width: Style.space(12)
+          height: width
+          readonly property color tint: Commons.Color.popups.text
+          onTintChanged: requestPaint()
+          transform: Scale { origin.x: Style.space(6); xScale: Commons.I18n.rightToLeft ? -1 : 1 }
+          onPaint: {
+            var ctx = getContext("2d")
+            ctx.reset()
+            ctx.strokeStyle = tint
+            ctx.lineWidth = Math.max(1.4, width / 8)
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+            ctx.beginPath()
+            ctx.moveTo(width - 1, height / 2)
+            ctx.lineTo(1, height / 2)
+            ctx.moveTo(width * 0.45, 1.5)
+            ctx.lineTo(1, height / 2)
+            ctx.lineTo(width * 0.45, height - 1.5)
+            ctx.stroke()
+          }
+        }
+        MouseArea {
+          id: backArea
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.settingsOpen = false
+        }
+        PanelToolTip { visible: backArea.containsMouse; text: strings.t("back") }
+      }
       // The Dot itself opens the same menu.
       MouseArea {
         x: Math.round((parent.width - width) / 2)
@@ -838,8 +884,8 @@ BarWidget {
         }
         PopupMenuRow {
           id: settingsRow
-          text: strings.t("settings")
-          checked: root.settingsOpen
+          // In the settings, the same row leads back.
+          text: strings.t(root.settingsOpen ? "back" : "settings")
           onTriggered: {
             root.menuOpen = false
             root.settingsOpen = !root.settingsOpen

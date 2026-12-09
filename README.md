@@ -87,7 +87,9 @@ o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 
 ## Settings
 
-Choose **Settings** in the Dot’s menu to change the settings. Omarchy saves them in the
+Choose **Settings** in the Dot’s menu to change the settings. The arrow beside
+the name, or **Back to the conversation** in the menu, returns to the
+conversation. Omarchy saves them in the
 widget entry in `~/.config/omarchy/shell.json`. This example opens the panel
 for eight seconds when a reply arrives.
 
