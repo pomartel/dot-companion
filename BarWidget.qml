@@ -41,7 +41,6 @@ BarWidget {
   property bool panelOpen: false
   // The panel shows the widget's settings instead of the conversation.
   property bool settingsOpen: false
-  onPanelOpenChanged: if (!panelOpen) settingsOpen = false
 
   // Changes the widget's shell.json entry: a null value takes the setting out.
   function save(values) {
@@ -100,7 +99,10 @@ BarWidget {
   readonly property bool signedOut: service !== null && service.signedOut
 
   onServiceChanged: if (service) service.registerWidget(root)
-  onPanelOpenChanged: if (panelOpen) pet.perform("waving")
+  onPanelOpenChanged: {
+    if (panelOpen) pet.perform("waving")
+    else settingsOpen = false
+  }
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
     target: root.service
