@@ -286,6 +286,8 @@ BarWidget {
       readonly property bool shown: root.petOnBar && ready && source !== ""
       visible: shown
       anchors.centerIn: parent
+      // The pet stands low in its frame: raised, it sits level with the icons.
+      anchors.verticalCenterOffset: -Math.round(height * 0.1)
       // A frame leaves a little room around the pet: it is drawn a bit larger
       // than an icon to look the size of one.
       height: Math.round(Style.bar.iconCanvas * 1.25)
