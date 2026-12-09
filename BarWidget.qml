@@ -16,7 +16,7 @@ import qs.Ui
 //
 // Settings, in the widget's shell.json entry:
 //   "openOnReply": false        keeps the panel closed when a reply comes in
-//   "replyAutoCloseSeconds"     how long a panel a reply opened stays: 8
+//   "openOnReplyTimeout"        how long a panel a reply opened stays: 8
 //                               unless set, up to 600, 0 to leave it open
 //   "language"                  the panel's language, as "fr": one of the
 //                               catalogs in i18n; Omarchy's unless set
@@ -51,8 +51,8 @@ BarWidget {
   // text is on its way to the field, "sending" while it goes out.
   property string phase: ""
   readonly property bool openOnReply: setting("openOnReply", true) !== false
-  readonly property int replyAutoCloseSeconds: {
-    var seconds = Number(setting("replyAutoCloseSeconds", 8))
+  readonly property int openOnReplyTimeout: {
+    var seconds = Number(setting("openOnReplyTimeout", 8))
     return isNaN(seconds) ? 8 : Math.max(0, Math.min(600, Math.round(seconds)))
   }
   // "pet" puts the Dot's own avatar on the bar, in its colors, when it is a
@@ -331,8 +331,8 @@ BarWidget {
 
   // A panel a reply opened goes away by itself, unless the pointer is on it.
   Timer {
-    interval: Math.max(1, root.replyAutoCloseSeconds) * 1000
-    running: root.replyAutoCloseSeconds > 0 && root.panelOpen && root.quiet && !cardHover.hovered
+    interval: Math.max(1, root.openOnReplyTimeout) * 1000
+    running: root.openOnReplyTimeout > 0 && root.panelOpen && root.quiet && !cardHover.hovered
     onTriggered: root.close()
   }
 
