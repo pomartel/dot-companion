@@ -153,7 +153,11 @@ Item {
   // `seconds`: for good at 0.
   function notify(text, seconds) {
     var body = String(text || "").trim().slice(0, 300).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    Quickshell.execDetached(["notify-send", "--app-name", "Dot Companion", "--expire-time", String(Math.max(0, Math.round(seconds)) * 1000)]
+    var ms = Math.max(0, Math.round(seconds)) * 1000
+    // The shell's notifications take 0 as their usual few seconds: one meant
+    // to stay is marked sticky.
+    Quickshell.execDetached(["notify-send", "--app-name", "Dot Companion", "--expire-time", String(ms)]
+      .concat(ms === 0 ? ["--hint", "boolean:omarchy-sticky:true"] : [])
       .concat(avatar ? ["--icon", avatar] : []).concat(["--", name || "Dot", body]))
   }
 
