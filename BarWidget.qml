@@ -511,7 +511,7 @@ BarWidget {
         readonly property real room: Math.max(Style.space(120), panel.heightCap - panel.verticalContentInset
           + panel.topTrim - header.height - column.spacing)
         height: root.messages.length > 0
-          ? Math.min(room, conversation.height + composer.height - header.height)
+          ? Math.min(room, conversation.height + composer.height - header.height - column.spacing)
           : Math.min(contentHeight, room)
         contentHeight: settingsColumn.implicitHeight + Style.space(6)
         clip: true
@@ -525,104 +525,111 @@ BarWidget {
         }
       }
 
-      Conversation {
-        id: conversation
-        visible: root.messages.length > 0 && !root.settingsOpen
-        topInset: header.height + column.spacing
+      // The conversation runs down to the message box, with no gap between.
+      Column {
         width: parent.width
-        // The room panelHeight leaves once the rest of the panel is in.
-        maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
-          - composer.height - column.spacing
-          - (note.visible ? note.height + column.spacing : 0))
-        messages: root.messages
-        service: root.service
-        strings: strings
-      }
+        spacing: 0
+        visible: conversation.visible || composer.visible
 
-      // The message box as chatgpt.com draws it: a pill holding the text and a
-      // round button to send.
-      Rectangle {
-        id: composer
-        visible: !root.signedOut && !root.settingsOpen
-        readonly property real buttonSize: Style.space(26)
-        width: parent.width
-        height: Math.max(field.implicitHeight, buttonSize + Style.space(5) * 2)
-        radius: Math.min(height / 2, Style.space(19))
-        color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
-
-        TextArea {
-          id: field
-          anchors.left: parent.left
-          anchors.right: sendButton.left
-          anchors.verticalCenter: parent.verticalCenter
-          wrapMode: TextEdit.Wrap
-          textFormat: TextEdit.PlainText
-          readOnly: root.phase === "sending"
-          placeholderText: root.phase === "recording" || root.phase === "landing" ? strings.t("listening")
-            : root.phase === "sending" ? strings.t("sending") : strings.t("message")
-          placeholderTextColor: root.faint
-          color: Commons.Color.popups.text
-          selectionColor: Style.selectionFillFor(Commons.Color.popups.text, Commons.Color.accent)
-          selectedTextColor: Commons.Color.popups.text
-          font.family: Qt.application.font.family
-          font.pixelSize: Style.font.subtitle
-          leftPadding: Style.space(14)
-          rightPadding: Style.space(6)
-          topPadding: Style.space(8)
-          bottomPadding: Style.space(8)
-          background: null
-          onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
-          onPressed: root.engage()
-          Keys.onPressed: function(event) {
-            if (event.key === Qt.Key_Escape) {
-              if (root.phase === "landing") root.dropped = true
-              else root.close()
-              event.accepted = true
-            } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-              root.submit()
-              event.accepted = true
-            } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
-              // Omarchy pastes this way when the last window was a terminal.
-              field.paste()
-              event.accepted = true
-            }
-          }
+        Conversation {
+          id: conversation
+          visible: root.messages.length > 0 && !root.settingsOpen
+          topInset: header.height + column.spacing
+          width: parent.width
+          // The room panelHeight leaves once the rest of the panel is in.
+          maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
+            - composer.height
+            - (note.visible ? note.height + column.spacing : 0))
+          messages: root.messages
+          service: root.service
+          strings: strings
         }
 
+        // The message box as chatgpt.com draws it: a pill holding the text and a
+        // round button to send.
         Rectangle {
-          id: sendButton
-          // During a dictation it ends it and sends what was said.
-          readonly property bool ready: root.phase === "recording" || (root.phase === "" && /\S/.test(field.text))
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(5)
-          anchors.bottom: parent.bottom
-          anchors.bottomMargin: Style.space(5)
-          width: composer.buttonSize
-          height: composer.buttonSize
-          radius: width / 2
-          // With nothing to send it keeps its color, only fainter.
-          color: ready ? Commons.Color.accent : Util.mix(composer.color, Commons.Color.accent, 0.4)
-          scale: sendArea.pressed && ready ? 0.94 : 1
-          Behavior on scale {
-            NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+          id: composer
+          visible: !root.signedOut && !root.settingsOpen
+          readonly property real buttonSize: Style.space(26)
+          width: parent.width
+          height: Math.max(field.implicitHeight, buttonSize + Style.space(5) * 2)
+          radius: Math.min(height / 2, Style.space(19))
+          color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
+
+          TextArea {
+            id: field
+            anchors.left: parent.left
+            anchors.right: sendButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            wrapMode: TextEdit.Wrap
+            textFormat: TextEdit.PlainText
+            readOnly: root.phase === "sending"
+            placeholderText: root.phase === "recording" || root.phase === "landing" ? strings.t("listening")
+              : strings.t("message")
+            placeholderTextColor: root.faint
+            color: Commons.Color.popups.text
+            selectionColor: Style.selectionFillFor(Commons.Color.popups.text, Commons.Color.accent)
+            selectedTextColor: Commons.Color.popups.text
+            font.family: Qt.application.font.family
+            font.pixelSize: Style.font.subtitle
+            leftPadding: Style.space(14)
+            rightPadding: Style.space(6)
+            topPadding: Style.space(8)
+            bottomPadding: Style.space(8)
+            background: null
+            onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
+            onPressed: root.engage()
+            Keys.onPressed: function(event) {
+              if (event.key === Qt.Key_Escape) {
+                if (root.phase === "landing") root.dropped = true
+                else root.close()
+                event.accepted = true
+              } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+                root.submit()
+                event.accepted = true
+              } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
+                // Omarchy pastes this way when the last window was a terminal.
+                field.paste()
+                event.accepted = true
+              }
+            }
           }
 
-          Text {
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: "\u{F005D}"
-            color: Commons.Color.popups.background
-            font.family: Style.font.family
-            font.pixelSize: Style.font.title
-          }
-          MouseArea {
-            id: sendArea
-            anchors.fill: parent
-            cursorShape: sendButton.ready ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: {
-              root.engage()
-              root.submit()
-              field.forceActiveFocus()
+          Rectangle {
+            id: sendButton
+            // During a dictation it ends it and sends what was said.
+            readonly property bool ready: root.phase === "recording" || (root.phase === "" && /\S/.test(field.text))
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(5)
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Style.space(5)
+            width: composer.buttonSize
+            height: composer.buttonSize
+            radius: width / 2
+            // With nothing to send it keeps its color, only fainter.
+            color: ready ? Commons.Color.accent : Util.mix(composer.color, Commons.Color.accent, 0.4)
+            scale: sendArea.pressed && ready ? 0.94 : 1
+            Behavior on scale {
+              NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+            }
+
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: "\u{F005D}"
+              color: Commons.Color.popups.background
+              font.family: Style.font.family
+              font.pixelSize: Style.font.title
+            }
+            MouseArea {
+              id: sendArea
+              anchors.fill: parent
+              cursorShape: sendButton.ready ? Qt.PointingHandCursor : Qt.ArrowCursor
+              onClicked: {
+                root.engage()
+                root.submit()
+                field.forceActiveFocus()
+              }
             }
           }
         }
