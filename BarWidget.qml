@@ -569,13 +569,19 @@ BarWidget {
           background: null
           onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
           onPressed: root.engage()
+          // When something was last pasted: a dictation pastes what it heard,
+          // and may press Enter right after, as it does in a chat app.
+          property double pastedAt: 0
           Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier)) pastedAt = Date.now()
             if (event.key === Qt.Key_Escape) {
               if (root.phase === "landing") root.dropped = true
               else root.close()
               event.accepted = true
             } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-              root.submit()
+              // An Enter that follows a paste at once is a dictation's, not
+              // a hand's: what was said stays in the box, to read over.
+              if (Date.now() - pastedAt >= 400) root.submit()
               event.accepted = true
             } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
               // Omarchy pastes this way when the last window was a terminal.
