@@ -691,12 +691,12 @@ BarWidget {
         opacity: ready && !pet.shown ? 1 : 0
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0
-        width: Style.space(32)
-        height: Style.space(32)
+        width: Style.space(44)
+        height: Style.space(44)
         // The file keeps its path when the avatar changes.
         source: root.service && root.service.avatar
           ? "file://" + root.service.avatar + "?" + root.service.avatarVersion : ""
-        sourceSize: Qt.size(Style.space(64), Style.space(64))
+        sourceSize: Qt.size(Style.space(88), Style.space(88))
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         cache: false
@@ -710,7 +710,7 @@ BarWidget {
         visible: shown
         anchors.horizontalCenter: parent.horizontalCenter
         y: 0
-        width: Style.space(44)
+        width: Style.space(60)
         height: implicitHeight
         source: root.service ? root.service.pet : ""
         playing: root.panelOpen
@@ -767,18 +767,24 @@ BarWidget {
       // The settings, behind a gear, like the Todoist panel's.
       Rectangle {
         id: gear
+        // In the corner, as far from the top as from the side, framed like the
+        // name so it stays readable over the messages scrolling under it.
         anchors.right: parent.right
-        y: 0
-        width: Style.space(26)
+        y: panel.padding - Style.space(4)
+        anchors.rightMargin: -Style.space(4)
+        width: Style.space(28)
         height: width
-        radius: Style.cornerRadius
+        radius: width / 2
         color: root.settingsOpen ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
-          : gearArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
+          : gearArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent)
+          : Commons.Color.popups.background
+        border.width: 1
+        border.color: Util.alpha(Commons.Color.popups.text, gearArea.containsMouse || root.settingsOpen ? 0.35 : 0.18)
         GearIcon {
           anchors.centerIn: parent
           width: Style.space(16)
           height: width
-          color: root.settingsOpen || gearArea.containsMouse ? Commons.Color.popups.text : root.faint
+          color: Commons.Color.popups.text
         }
         MouseArea {
           id: gearArea
