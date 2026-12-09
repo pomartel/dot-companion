@@ -75,8 +75,8 @@ should sending fail, the panel opens with the text still there.
 Bind them in `~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + period", "Dot", { panel = "pomartel.dot-companion" })
-o.bind("SUPER + SHIFT + period", "Dictate to the Dot", "omarchy-shell pomartel.dot-companion dictate")
+o.bind("SUPER + period", "Dictate to the Dot", "omarchy-shell pomartel.dot-companion dictate")
+o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 ```
 
 ## Settings
