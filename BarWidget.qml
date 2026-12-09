@@ -535,6 +535,7 @@ BarWidget {
           id: conversation
           visible: root.messages.length > 0 && !root.settingsOpen
           topInset: header.height + column.spacing
+          bottomInset: column.spacing
           width: parent.width
           // The room panelHeight leaves once the rest of the panel is in.
           maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim

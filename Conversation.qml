@@ -19,6 +19,9 @@ ListView {
   // Room left at the top for the panel's header, which the messages scroll
   // under.
   property real topInset: 0
+  // Room under the last message, above the message box; scrolled, the
+  // messages run down to the box.
+  property real bottomInset: 0
   // Follows the newest message until the list is scrolled away from it.
   property bool atEnd: true
   // True while the rows are brought up to date, and the view settles after.
@@ -97,7 +100,11 @@ ListView {
   }
 
   function settle() {
-    if (atEnd) positionViewAtEnd()
+    if (atEnd) {
+      positionViewAtEnd()
+      // positionViewAtEnd leaves out the room under the last message.
+      if (contentHeight + topMargin + bottomMargin > height) contentY = originY + contentHeight + bottomMargin - height
+    }
     settling = false
   }
 
@@ -117,8 +124,9 @@ ListView {
   onContentHeightChanged: if (atEnd) Qt.callLater(settle)
   onHeightChanged: if (atEnd) Qt.callLater(settle)
 
-  height: Math.min(contentHeight + topInset, maxHeight)
+  height: Math.min(contentHeight + topInset + bottomInset, maxHeight)
   topMargin: topInset
+  bottomMargin: bottomInset
   clip: true
   boundsBehavior: Flickable.StopAtBounds
   // Rows a little out of view are kept drawn, for the scrolling to be smooth.
