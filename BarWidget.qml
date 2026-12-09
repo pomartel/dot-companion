@@ -681,6 +681,9 @@ BarWidget {
       y: column.y
       width: column.width
       height: Math.max(naming.height, pet.shown ? pet.height : avatar.height)
+      // What the Dot, its name and the gear rise by, to sit in the middle of
+      // the band, which reaches higher above them than below.
+      readonly property real lift: Style.space(3)
 
       // A see-through band behind the header, from the card's edges down to
       // halfway to what follows.
@@ -692,7 +695,7 @@ BarWidget {
         height: parent.height - y + column.spacing / 2
         topLeftRadius: Math.max(0, Style.cornerRadius - 1)
         topRightRadius: topLeftRadius
-        color: Util.alpha(Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.06), 0.8)
+        color: Util.alpha(Qt.darker(Commons.Color.popups.background, 1.35), 0.85)
       }
 
       Image {
@@ -701,6 +704,7 @@ BarWidget {
         opacity: ready && !pet.shown ? 1 : 0
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -header.lift
         width: Style.space(22)
         height: Style.space(22)
         // The file keeps its path when the avatar changes.
@@ -720,6 +724,7 @@ BarWidget {
         visible: shown
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -header.lift
         width: Style.space(30)
         height: implicitHeight
         source: root.service ? root.service.pet : ""
@@ -733,7 +738,7 @@ BarWidget {
         anchors.leftMargin: pet.shown ? pet.width + Style.space(6) : avatar.ready ? avatar.width + Style.space(8) : 0
         anchors.verticalCenter: parent.verticalCenter
         // The pet stands low in its frame: the name comes down to it.
-        anchors.verticalCenterOffset: pet.shown ? Math.round(pet.height * 0.08) : 0
+        anchors.verticalCenterOffset: (pet.shown ? Math.round(pet.height * 0.08) : 0) - header.lift
         // The name opens the Dot in ChatGPT.
         Text {
           id: title
@@ -770,8 +775,8 @@ BarWidget {
       Rectangle {
         id: gear
         anchors.right: parent.right
-        // Centered on the Dot's name, a little higher for the eye.
-        y: Math.round(naming.y + title.y + (title.height - height) / 2) - Style.space(3)
+        // Centered on the Dot's name.
+        y: Math.round(naming.y + title.y + (title.height - height) / 2)
         width: Style.space(26)
         height: width
         radius: Style.cornerRadius
