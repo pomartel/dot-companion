@@ -28,5 +28,8 @@
   "settingsReplySystem": "Notification",
   "settingsReplyOff": "Nothing",
   "settingsReplyTimeout": "Shown for (seconds)",
-  "settingsLanguageAuto": "Automatic"
+  "settingsLanguageAuto": "Automatic",
+  "stampToday": "Today at %1",
+  "stampYesterday": "Yesterday at %1",
+  "stampDay": "%1 at %2"
 }

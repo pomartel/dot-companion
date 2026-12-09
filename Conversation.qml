@@ -40,13 +40,26 @@ ListView {
     return isNaN(ms) ? 0 : ms
   }
 
+  // When a message was sent, as "Today at 9:33", "Yesterday at 13:20" or
+  // "Dec 7 at 9:19", the year added when it is not this one. The dates and
+  // times are written the system's way (LC_TIME), the words in the panel's
+  // language.
   function stamp(at) {
     var date = root.date(at)
     if (isNaN(date.getTime())) return ""
-    var locale = Qt.locale(strings ? strings.formatLocale : Commons.I18n.formatLocale)
-    return date.toDateString() === new Date().toDateString()
-      ? date.toLocaleTimeString(locale, Locale.ShortFormat)
-      : date.toLocaleString(locale, Locale.ShortFormat)
+    var locale = Qt.locale()
+    var time = date.toLocaleTimeString(locale, Locale.ShortFormat)
+    var today = new Date()
+    var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+    var t = function(key) { return root.strings ? root.strings.t(key) : "" }
+    if (date.toDateString() === today.toDateString()) return t("stampToday").arg(time)
+    if (date.toDateString() === yesterday.toDateString()) return t("stampYesterday").arg(time)
+    // The day before the month where the system's dates put it so.
+    var long = locale.dateFormat(Locale.LongFormat).replace(/d{3,}[,\s]*/, "")
+    var dayFirst = long.search(/d/) < long.search(/M/)
+    var format = dayFirst ? "d MMM" : "MMM d"
+    if (date.getFullYear() !== today.getFullYear()) format += dayFirst ? " yyyy" : ", yyyy"
+    return t("stampDay").arg(date.toLocaleDateString(locale, format)).arg(time)
   }
 
   function duration(seconds) {

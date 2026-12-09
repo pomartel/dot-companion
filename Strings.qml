@@ -12,8 +12,6 @@ Item {
   property string language: ""
   readonly property string code: /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(language) ? language : ""
   readonly property url directory: Qt.resolvedUrl("i18n")
-  // What dates and times are written in.
-  readonly property string formatLocale: code !== "" ? code.replace("-", "_") : Commons.I18n.formatLocale
   readonly property var chosen: {
     if (code === "") return ({})
     try {
