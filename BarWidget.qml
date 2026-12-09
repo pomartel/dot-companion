@@ -596,17 +596,26 @@ BarWidget {
             visible: microphone.live
             radius: width / 2
             color: "transparent"
-            border.width: Math.max(1, Style.space(1.5))
+            border.width: 1
             border.color: Commons.Color.accent
+          }
+          // The stop square, its corners a little rounded.
+          Rectangle {
+            anchors.centerIn: parent
+            visible: microphone.live
+            width: Math.round(parent.width * 0.36)
+            height: width
+            radius: Math.max(1, Math.round(width * 0.2))
+            color: Commons.Color.accent
           }
           Text {
             anchors.centerIn: parent
+            visible: !microphone.live
             textFormat: Text.PlainText
-            text: microphone.live ? "\u{F04DB}" : "\u{F036C}"
-            color: microphone.live ? Commons.Color.accent
-              : microphoneArea.containsMouse ? Commons.Color.popups.text : root.faint
+            text: "\u{F036C}"
+            color: microphoneArea.containsMouse ? Commons.Color.popups.text : root.faint
             font.family: Style.font.family
-            font.pixelSize: microphone.live ? Style.font.title : Style.font.heading
+            font.pixelSize: Style.font.heading
           }
           MouseArea {
             id: microphoneArea
