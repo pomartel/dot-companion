@@ -3,7 +3,7 @@ import QtQuick.Controls as C
 import qs.Commons
 import qs.Commons as Commons
 
-// A size in pixels, with − and + on each side: the one the Todoist panel uses.
+// A number, with − and + on each side: the one the Todoist panel uses.
 // From OmaTasks for Todoist, Copyright (c) 2026 Carmine Paolino, MIT License.
 C.SpinBox {
     id: root

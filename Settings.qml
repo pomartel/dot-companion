@@ -104,11 +104,10 @@ ColumnLayout {
     enabled: root.widget.replyNotifications !== "off"
     opacity: enabled ? 1 : 0.4
     Name { text: root.strings.t("settingsReplyTimeout") }
-    UI.NumberField {
+    SizeControl {
       value: root.widget.replyTimeout
       from: 0; to: 600; stepSize: 1
-      foreground: Commons.Color.popups.text
-      onModified: function(value) { root.widget.save({replyTimeout: value}) }
+      onValueModified: root.widget.save({replyTimeout: value})
     }
   }
 }
