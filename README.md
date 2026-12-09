@@ -6,10 +6,11 @@ message, and see the reply arrive.
 - The conversation as chatgpt.com draws it, with images, links and calls.
 - A Dot that is a Codex pet moves: it waves, listens, works and cheers.
 - Under its name, that the Dot is paused.
-- A message box with Omarchy's dictation behind the microphone.
+- A message box.
 - A reply to a message sent from here opens the panel by itself, or sends a
   desktop notification.
-- Dictation with the panel closed, from a key of your choice.
+- Dictation with Omarchy's dictation, from a key of your choice, the panel
+  closed.
 - Everything follows your Omarchy theme.
 
 This plugin is not made or endorsed by OpenAI. It talks to the same private
@@ -49,12 +50,7 @@ Click the bar icon to open the conversation.
 | --- | --- |
 | `Enter` | Send |
 | `Shift+Enter` | New line |
-| `Escape` | Close the panel, or drop a dictation |
-
-The microphone starts a dictation and ends it on the next click; what was said
-lands in the message box, to read over before sending. The send button during
-a dictation ends it and sends. The microphone is there only when a dictation is
-chosen in Omarchy (Setup > Defaults > Dictation).
+| `Escape` | Close the panel |
 
 Scroll up to load earlier messages. Click an image to open it, and the
 Dot's name for the full conversation in ChatGPT.
@@ -63,14 +59,15 @@ Dot's name for the full conversation in ChatGPT.
 
 ```sh
 omarchy-shell pomartel.dot-companion toggle    # open or close the panel (also open, close)
-omarchy-shell pomartel.dot-companion dictate   # panel closed: start a dictation, then send it
+omarchy-shell pomartel.dot-companion dictate   # start a dictation, then send it
 omarchy-shell pomartel.dot-companion cancel    # drop the dictation going on
 omarchy-shell pomartel.dot-companion refresh   # read the conversation again
 ```
 
-`dictate` with the panel closed sends what was said without showing it. The bar
-icon is lit while it records and fades in and out until the message is sent;
-should sending fail, the panel opens with the text still there.
+`dictate` closes the panel if it is open, and sends what was said without
+showing it. It needs a dictation chosen in Omarchy (Setup > Defaults >
+Dictation). The bar icon is lit while it records and fades in and out until the
+message is sent; should sending fail, the panel opens with the text still there.
 
 Bind them in `~/.config/hypr/bindings.lua`:
 

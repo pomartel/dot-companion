@@ -6,10 +6,9 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// A click shows the conversation, with a field to write to the Dot and a
-// microphone that dictates into it with Omarchy's dictation; nothing goes out
-// until the send button or Enter says so. A reply opens the same panel,
-// without taking the keyboard.
+// A click shows the conversation, with a field to write to the Dot; nothing
+// goes out until the send button or Enter says so. A reply opens the same
+// panel, without taking the keyboard.
 //
 // `omarchy-shell pomartel.dot-companion dictate`, bound to a key, dictates with the panel
 // closed: once to start, once more to send what was said. `cancel` drops it.
@@ -156,10 +155,13 @@ BarWidget {
     panelOpen = true
   }
 
-  // The `dictate` command: starts a dictation, or ends the one going on.
+  // The `dictate` command: starts a dictation with the panel closed, or ends
+  // the one going on. An open panel closes for it.
   function dictate() {
-    if (phase === "recording") finishDictation()
-    else startDictation(!panelOpen)
+    if (phase === "recording") { finishDictation(); return }
+    if (phase !== "") return
+    if (panelOpen) close()
+    startDictation(true)
   }
 
   function cancelDictation() {
@@ -528,8 +530,8 @@ BarWidget {
         strings: strings
       }
 
-      // The message box as chatgpt.com draws it: a pill holding the text, a
-      // microphone to dictate into it, and a round button to send.
+      // The message box as chatgpt.com draws it: a pill holding the text and a
+      // round button to send.
       Rectangle {
         id: composer
         visible: !root.signedOut && !root.settingsOpen
@@ -542,7 +544,7 @@ BarWidget {
         TextArea {
           id: field
           anchors.left: parent.left
-          anchors.right: microphone.left
+          anchors.right: sendButton.left
           anchors.verticalCenter: parent.verticalCenter
           wrapMode: TextEdit.Wrap
           textFormat: TextEdit.PlainText
@@ -574,61 +576,6 @@ BarWidget {
               // Omarchy pastes this way when the last window was a terminal.
               field.paste()
               event.accepted = true
-            }
-          }
-        }
-
-        // A click starts a dictation and another ends it, leaving what was
-        // said in the field.
-        Item {
-          id: microphone
-          readonly property bool live: root.phase === "recording"
-          anchors.right: sendButton.left
-          anchors.rightMargin: root.canDictate ? Style.space(8) : 0
-          anchors.bottom: sendButton.bottom
-          visible: root.canDictate
-          width: root.canDictate ? composer.buttonSize : 0
-          height: composer.buttonSize
-
-          // While it records: a stop square in a ring, as chatgpt.com draws it,
-          // in the text's color: white on a dark theme, dark on a light one.
-          Rectangle {
-            anchors.fill: parent
-            visible: microphone.live
-            radius: width / 2
-            color: "transparent"
-            border.width: 1
-            border.color: Commons.Color.popups.text
-          }
-          // The stop square, its corners a little rounded.
-          Rectangle {
-            anchors.centerIn: parent
-            visible: microphone.live
-            // As much room on each side, for it to sit right in the middle.
-            width: parent.width - 2 * Math.round(parent.width * 0.32)
-            height: width
-            radius: Math.max(1, Math.round(width * 0.2))
-            color: Commons.Color.popups.text
-          }
-          Text {
-            anchors.centerIn: parent
-            visible: !microphone.live
-            textFormat: Text.PlainText
-            text: "\u{F036C}"
-            color: microphoneArea.containsMouse ? Commons.Color.popups.text : root.faint
-            font.family: Style.font.family
-            font.pixelSize: Style.font.heading
-          }
-          MouseArea {
-            id: microphoneArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onPressed: {
-              root.engage()
-              field.forceActiveFocus()
-              if (root.phase === "recording") root.finishDictation()
-              else if (root.phase === "") root.startDictation()
             }
           }
         }
