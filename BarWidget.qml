@@ -688,6 +688,7 @@ BarWidget {
       // A see-through band behind the header, from the card's edges down to
       // halfway to what follows.
       Rectangle {
+        id: band
         z: -1
         x: -panel.padding
         y: panel.topTrim - panel.padding
@@ -775,8 +776,8 @@ BarWidget {
       Rectangle {
         id: gear
         anchors.right: parent.right
-        // Centered on the Dot's name.
-        y: Math.round(naming.y + title.y + (title.height - height) / 2)
+        // In the middle of the band.
+        y: Math.round(band.y + (band.height - height) / 2)
         width: Style.space(26)
         height: width
         radius: Style.cornerRadius
