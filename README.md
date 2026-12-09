@@ -87,7 +87,7 @@ entry of `~/.config/omarchy/shell.json`:
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `replyNotifications` | `"plugin"` | How a reply to a message sent from here shows: `"plugin"` opens the panel, `"system"` sends a desktop notification, `"off"` neither |
-| `replyTimeout` | `8` | How many seconds the panel a reply opened, or its notification, stays, up to 600; `0` leaves it |
+| `replyTimeout` | `8` | How many seconds the panel a reply opened stays, up to 600, or its notification, from 8 to 30; `0` leaves either |
 | `barIcon` | | `"pet"` shows the Dot's own avatar on the bar, in its colors, when it is a Codex pet; the cloud otherwise |
 | `language` | | The panel's language, as `"fr"`: one of the catalogs in `i18n`; Omarchy's language unless set |
 | `panelWidth` | `380` | The panel's width, from 360 to 1000 |

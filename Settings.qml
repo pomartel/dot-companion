@@ -12,6 +12,11 @@ ColumnLayout {
   required property var widget
   required property var strings
   spacing: Style.space(8)
+  // How long a notification stays, the shell's way: 0, or 8 to 30 seconds.
+  function notificationSeconds(seconds) {
+    return seconds <= 0 ? 0 : Math.max(8, Math.min(30, seconds))
+  }
+
   // Every control is as wide as the others.
   readonly property real controlWidth: Style.space(170)
 
@@ -108,11 +113,19 @@ ColumnLayout {
     enabled: root.widget.replyNotifications !== "off"
     opacity: enabled ? 1 : 0.4
     Name { text: root.strings.t("settingsReplyTimeout") }
+    // A notification stays from 8 to 30 seconds, or until it is closed with
+    // 0: the shell shows it no shorter or longer.
     SizeControl {
+      id: timeout
+      readonly property bool notifying: root.widget.replyNotifications === "system"
       Layout.preferredWidth: root.controlWidth
-      value: root.widget.replyTimeout
-      from: 0; to: 600; stepSize: 1
-      onValueModified: root.widget.save({replyTimeout: value})
+      value: notifying ? root.notificationSeconds(root.widget.replyTimeout) : root.widget.replyTimeout
+      from: 0; to: notifying ? 30 : 600; stepSize: 1
+      onValueModified: {
+        // From 0 up goes to 8, and from 8 down to 0.
+        if (notifying && value > 0 && value < 8) value = root.widget.replyTimeout >= 8 ? 0 : 8
+        root.widget.save({replyTimeout: value})
+      }
     }
   }
 }

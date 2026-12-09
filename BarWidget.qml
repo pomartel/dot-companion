@@ -18,7 +18,8 @@ import qs.Ui
 //                               "plugin" opens the panel (unless set), "system"
 //                               sends a desktop notification, "off" neither
 //   "replyTimeout"              how many seconds that panel or notification
-//                               stays: 8 unless set, up to 600, 0 to leave it
+//                               stays: 8 unless set, up to 600 for the panel
+//                               and 8 to 30 for a notification, 0 to leave it
 //   "language"                  the panel's language, as "fr": one of the
 //                               catalogs in i18n; Omarchy's unless set
 //   "panelWidth", "panelHeight" the panel's size: 360 to 1000 (380 unless
@@ -148,7 +149,7 @@ BarWidget {
   function showReply(text) {
     if (panelOpen || replyNotifications === "off") return
     if (replyNotifications === "system") {
-      if (service) service.notify(text, replyTimeout)
+      if (service) service.notify(text, replyTimeout <= 0 ? 0 : Math.max(8, Math.min(30, replyTimeout)))
       return
     }
     quiet = true
