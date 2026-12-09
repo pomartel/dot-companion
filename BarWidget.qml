@@ -286,9 +286,9 @@ BarWidget {
       readonly property bool shown: root.petOnBar && ready && source !== ""
       visible: shown
       anchors.centerIn: parent
-      // A frame leaves room around the pet: it is drawn larger than an icon
-      // to look the size of one.
-      height: Math.round(Style.bar.iconCanvas * 1.7)
+      // A frame leaves a little room around the pet: it is drawn a bit larger
+      // than an icon to look the size of one.
+      height: Math.round(Style.bar.iconCanvas * 1.25)
       width: Math.round(height * frameWidth / frameHeight)
       scale: button.pressScale
       source: root.petOnBar && root.service ? root.service.pet : ""
