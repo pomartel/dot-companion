@@ -1,0 +1,63 @@
+import QtQuick
+import qs.Commons
+
+// The Dot as the Codex pet it is, drawn from the pet's sheet of frames: nine
+// rows of up to eight frames, one row for each thing a pet does. It stays in
+// `mood` and does an `act` now and then; with animations turned off it holds
+// still.
+Item {
+  id: root
+
+  // The sheet's file.
+  property string source: ""
+  // What it does for as long as nothing else is asked: "idle", "listening"
+  // or "working".
+  property string mood: "idle"
+  property bool playing: true
+  // What it is doing for a moment, or "".
+  property string act: ""
+
+  readonly property int frameWidth: 192
+  readonly property int frameHeight: 208
+  // Where each animation is on the sheet, and how long a frame of it lasts.
+  readonly property var animations: ({
+    idle: {row: 0, frames: 6, ms: 280},
+    waving: {row: 3, frames: 4, ms: 170},
+    jumping: {row: 4, frames: 5, ms: 150},
+    failed: {row: 5, frames: 8, ms: 160},
+    listening: {row: 6, frames: 6, ms: 220},
+    working: {row: 7, frames: 6, ms: 220},
+    cheering: {row: 8, frames: 6, ms: 160}
+  })
+  readonly property var current: animations[act] || animations[mood] || animations.idle
+  readonly property bool ready: sprite.status === Image.Ready
+
+  implicitHeight: Math.round(width * frameHeight / frameWidth)
+  onCurrentChanged: sprite.currentFrame = 0
+
+  // Does `name` twice over, then goes back to its mood.
+  function perform(name) {
+    if (!animations[name]) return
+    act = name
+    resting.interval = animations[name].frames * animations[name].ms * 2
+    resting.restart()
+  }
+
+  Timer { id: resting; onTriggered: root.act = "" }
+
+  AnimatedSprite {
+    id: sprite
+    anchors.fill: parent
+    source: root.source !== "" ? "file://" + root.source : ""
+    frameWidth: root.frameWidth
+    frameHeight: root.frameHeight
+    frameX: 0
+    frameY: root.current.row * root.frameHeight
+    frameCount: root.current.frames
+    frameDuration: root.current.ms
+    interpolate: false
+    smooth: true
+    loops: AnimatedSprite.Infinite
+    running: root.playing && root.visible && Style.duration(100) > 0
+  }
+}

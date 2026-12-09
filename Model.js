@@ -29,8 +29,9 @@ function attachments(list) {
   return files
 }
 
-// The reply of `dot.sh messages`, checked: {room, member, name, avatar, items}
-// or null. `name` and `avatar` are "" when the reply does not carry them.
+// The reply of `dot.sh messages`, checked: {room, member, name, avatar, pet,
+// items} or null. `name`, `avatar` and `pet` are "" when the reply does not
+// carry them.
 function parse(text) {
   var data
   try { data = JSON.parse(text) } catch (e) { return null }
@@ -47,7 +48,8 @@ function parse(text) {
   }
   var name = typeof data.name === "string" ? data.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 40) : ""
   var avatar = typeof data.avatar === "string" && /^\/[^\s?#%]*\/pomartel\.dot-companion\/avatar$/.test(data.avatar) ? data.avatar : ""
-  return {room: String(data.room), member: String(data.member), name: name, avatar: avatar, items: items}
+  var pet = typeof data.pet === "string" && /^\/[^\s?#%]*\/pomartel\.dot-companion\/pet-[a-z0-9-]+\.webp$/.test(data.pet) ? data.pet : ""
+  return {room: String(data.room), member: String(data.member), name: name, avatar: avatar, pet: pet, items: items}
 }
 
 // How many of the Dot's messages in `items` come after the message `lastId`.

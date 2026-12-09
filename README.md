@@ -4,6 +4,7 @@ Your ChatGPT Dot in the Omarchy bar: read the conversation, write or dictate a
 message, and see the reply arrive.
 
 - The conversation as chatgpt.com draws it, with images, links and calls.
+- A Dot that is a Codex pet moves: it waves, listens, works and cheers.
 - A message box with Omarchy's dictation behind the microphone.
 - A reply to a message sent from here opens the panel by itself.
 - Dictation with the panel closed, from a key of your choice.
@@ -105,7 +106,8 @@ panel opens.
 ## Privacy
 
 The plugin talks only to `chatgpt.com`, to `auth.openai.com` when the session
-needs renewing, and to OpenAI's file host for the Dot's avatar. The session is
+needs renewing, and to OpenAI's file hosts for the Dot's avatar and, when it is a Codex pet,
+the frames that animate it. The session is
 never put in a command's arguments or its output. Images of the conversation
 are kept in `~/.cache/pomartel.dot-companion/files` for two months.
 

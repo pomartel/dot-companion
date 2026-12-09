@@ -28,13 +28,18 @@ if [[ $url == */oauth/token ]]; then
   cat "$RENEWED"
   exit 0
 fi
+if [[ -n $output && $url == *.webp ]]; then
+  # The smallest WebP there is.
+  base64 -d <<<'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==' >"$output"
+  exit 0
+fi
 if [[ -n $output ]]; then
   # The smallest PNG there is.
   base64 -d <<<'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' >"$output"
   exit 0
 fi
 case $url in
-  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":""}}' ;;
+  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"fireball"}}}' ;;
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   */messages\?*) body='{"items":[
     {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello"}},
@@ -78,7 +83,11 @@ check "messages reply" '{"room":"room1","member":"dot1","name":"Dac","ids":"m1,m
   "$(jq -c '{room, member, name, ids: ([.items[].id] | join(",")), dot: [.items[].dot]}' <<<"$out")"
 check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"w\":4,\"h\":2,\"path\":\"$work/cache/pomartel.dot-companion/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/files/att5\"}]" \
   "$(jq -c '.items[2].files' <<<"$out")"
-check "messages finds the room, then gets the image" 4 "$(requests)"
+check "messages finds the room, then gets the pet and the image" 5 "$(requests)"
+check "the pet's frames" "$work/cache/pomartel.dot-companion/pet-fireball.webp image/webp" \
+  "$(jq -r .pet <<<"$out") $(file --brief --mime-type "$work/cache/pomartel.dot-companion/pet-fireball.webp")"
+check "the pet's frames come from OpenAI, without the session" "https://persistent.oaistatic.com/codex/pets/v1/fireball-spritesheet-v4.webp " \
+  "$(grep spritesheet "$LOG")"
 check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/files/att1")"
 check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/files" -name att5 | wc -l)"
 run messages room1 dot1

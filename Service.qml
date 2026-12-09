@@ -30,6 +30,12 @@ Item {
   property string avatar: ""
   // Counts the avatar's downloads, since its file keeps one path.
   property int avatarVersion: 0
+  // The sheet of frames that animates a Dot whose avatar is a Codex pet.
+  property string pet: ""
+  // A message went out from here and the Dot has not answered it yet.
+  property bool awaitingReply: false
+  // The Dot answered a message sent from here.
+  signal replied()
   property bool watching: false
   property double pausedUntil: 0
   // Older messages are read a page at a time as the conversation is scrolled
@@ -92,6 +98,8 @@ Item {
 
   function sent() {
     sentAt = Date.now()
+    awaitingReply = true
+    patience.restart()
     // Nothing is read in the background for a reply nobody is shown.
     watching = widgets.some(function(w) { return w.openOnReply || w.panelOpen })
     poll.interval = 2000
@@ -170,18 +178,24 @@ Item {
       avatar = data.avatar
       avatarVersion++
     }
+    if (data.pet) pet = data.pet
     // Only the reply to a message sent from here announces itself.
-    var count = watching ? Model.fresh(data.items, lastId, true) : 0
+    var count = watching || awaitingReply ? Model.fresh(data.items, lastId, true) : 0
     if (data.items.length) lastId = data.items[data.items.length - 1].id
     // An unchanged conversation is left alone, and so is what draws it.
     var merged = Model.merge(messages, data.items, 600)
     if (merged !== messages) messages = merged
     loaded = true
     if (count <= 0) return
-    if (widgets.some(function(w) { return w.panelOpen })) return
+    var shown = widgets.some(function(w) { return w.panelOpen })
     var widget = focusedWidget()
-    if (widget) widget.showReply()
+    if (!shown && watching && widget) widget.showReply()
+    awaitingReply = false
+    replied()
   }
+
+  // The Dot is not waited on for ever.
+  Timer { id: patience; interval: 300000; onTriggered: root.awaitingReply = false }
 
   FileView {
     id: backendFile

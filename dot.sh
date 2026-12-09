@@ -6,7 +6,8 @@
 #   dot.sh messages [ROOM MEMBER [BEFORE]]
 #                                   print the latest messages as JSON, or the
 #                                   ones before the message BEFORE; without
-#                                   ROOM, also the Dot's name and avatar
+#                                   ROOM, also the Dot's name, its avatar and
+#                                   the frames that animate it
 #   dot.sh check                    verify the connection
 # Exits with 3 when Codex is not signed in to ChatGPT.
 set +x
@@ -105,7 +106,8 @@ find_room() {
     [.messaging_room_id, .aeon_id] | select(all(.[]; type == "string" and length > 0)) | @tsv' <<<"$primary") ||
     fail 'This account has no primary Dot available.'
   IFS=$'\t' read -r room dot <<<"$identity"
-  profile=$(jq -c '.profile | {name: (.display_name // "" | tostring), avatar_url: (.avatar_url // "" | tostring)}' <<<"$primary" 2>/dev/null) || profile='{}'
+  profile=$(jq -c '.profile | {name: (.display_name // "" | tostring), avatar_url: (.avatar_url // "" | tostring),
+    pet: (if .avatar_type == "codex-pet" then (.avatar_manifest.pet_id? // "" | tostring) else "" end)}' <<<"$primary" 2>/dev/null) || profile='{}'
   [[ $room =~ $id_pattern ]] || fail 'Unexpected conversation identifier.'
   details=$(request "$api/messaging/rooms/$room") || stop $? 'The conversation with the Dot could not be verified.'
   dot_member=$(jq -er --arg room "$room" --arg dot "$dot" '
@@ -126,11 +128,32 @@ fetch_avatar() {
   file=$dir/avatar
   mkdir -p "$dir" || return 0
   if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 10 --max-filesize 2097152 \
-      --output "$file.$$" -- "$url" 2>/dev/null &&
+      --output "$file.$$" -- "$url" </dev/null 2>/dev/null &&
     [[ $(file --brief --mime-type "$file.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
     mv -f -- "$file.$$" "$file"
   else
     rm -f -- "$file.$$"
+  fi
+  if [[ -f $file ]]; then printf '%s\n' "$file"; fi
+}
+
+# Prints the path of the sheet of frames that animates the Dot, when its
+# avatar is one of Codex's pets; prints nothing otherwise. OpenAI publishes the
+# sheets for anyone: the session is not sent along.
+fetch_pet() {
+  local pet file
+  pet=$(jq -r '.pet // ""' <<<"$profile")
+  [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 0
+  file=$cache/pet-$pet.webp
+  if [[ ! -f $file ]]; then
+    mkdir -p "$cache" || return 0
+    if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 8388608 \
+        --output "$file.$$" -- "https://persistent.oaistatic.com/codex/pets/v1/$pet-spritesheet-v4.webp" </dev/null 2>/dev/null &&
+      [[ $(file --brief --mime-type "$file.$$") == image/webp ]]; then
+      mv -f -- "$file.$$" "$file"
+    else
+      rm -f -- "$file.$$"
+    fi
   fi
   if [[ -f $file ]]; then printf '%s\n' "$file"; fi
 }
@@ -163,13 +186,14 @@ case ${1:-} in
     ;;
   messages)
     # The plugin passes back the room it was given, to poll with one request.
-    name='' avatar=''
+    name='' avatar='' pet=''
     if [[ ${2:-} =~ $id_pattern && ${3:-} =~ $id_pattern ]]; then
       room=$2 dot_member=$3
     else
       find_room
       name=$(jq -r '.name // ""' <<<"$profile")
       avatar=$(fetch_avatar)
+      pet=$(fetch_pet)
     fi
     before=''
     if [[ ${4:-} =~ $id_pattern ]]; then before="&before=$4"; fi
@@ -197,7 +221,7 @@ case ${1:-} in
     fetch_images
     # The plugin gets where an image was put, never where it came from.
     jq -ce --arg room "$room" --arg dot "$dot_member" --arg name "$name" --arg avatar "$avatar" \
-      --arg files "$cache/files" '{room: $room, member: $dot, name: $name, avatar: $avatar, items: map(
+      --arg pet "$pet" --arg files "$cache/files" '{room: $room, member: $dot, name: $name, avatar: $avatar, pet: $pet, items: map(
         .files |= map(if .kind == "image" then del(.url) + {path: "\($files)/\(.id)"}
           elif .kind == "file" then del(.url) else . end))}' <<<"$items" || fail 'Unexpected reply from the Dot.'
     ;;

@@ -77,6 +77,12 @@ BarWidget {
   readonly property bool signedOut: service !== null && service.signedOut
 
   onServiceChanged: if (service) service.registerWidget(root)
+  onPanelOpenChanged: if (panelOpen) pet.perform("waving")
+  onProblemChanged: if (problem !== "") pet.perform("failed")
+  Connections {
+    target: root.service
+    function onReplied() { pet.perform("cheering") }
+  }
   Component.onCompleted: if (service) service.registerWidget(root)
   Component.onDestruction: {
     if (phase === "recording" && service) service.dictation("stop", null)
@@ -355,12 +361,12 @@ BarWidget {
       Item {
         id: header
         width: parent.width
-        height: Math.max(title.implicitHeight, avatar.height)
+        height: Math.max(title.implicitHeight, pet.shown ? pet.height : avatar.height)
 
         Image {
           id: avatar
           readonly property bool ready: status === Image.Ready
-          opacity: ready ? 1 : 0
+          opacity: ready && !pet.shown ? 1 : 0
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(22)
@@ -373,11 +379,27 @@ BarWidget {
           asynchronous: true
           cache: false
         }
+        // A Dot that is a Codex pet moves: it waves when the panel opens,
+        // listens to a dictation, works on its answer and cheers when it is
+        // in.
+        Pet {
+          id: pet
+          readonly property bool shown: ready && source !== ""
+          visible: shown
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(30)
+          height: implicitHeight
+          source: root.service ? root.service.pet : ""
+          playing: root.panelOpen
+          mood: root.phase === "recording" || root.phase === "landing" ? "listening"
+            : root.phase === "sending" || (root.service && root.service.awaitingReply) ? "working" : "idle"
+        }
         Text {
           id: title
           // Anchored, for the header to mirror in a right-to-left language.
           anchors.left: parent.left
-          anchors.leftMargin: avatar.ready ? avatar.width + Style.space(8) : 0
+          anchors.leftMargin: pet.shown ? pet.width + Style.space(6) : avatar.ready ? avatar.width + Style.space(8) : 0
           anchors.verticalCenter: parent.verticalCenter
           textFormat: Text.PlainText
           text: root.dotName
