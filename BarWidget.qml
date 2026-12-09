@@ -62,19 +62,8 @@ BarWidget {
   readonly property bool petOnBar: String(setting("barIcon", "") || "") === "pet"
   readonly property string mood: phase === "recording" || phase === "landing" ? "listening"
     : phase === "sending" || delivering || (service && service.awaitingReply) ? "working" : "idle"
-  // What the header says under the Dot's name: that it is paused, or how
-  // long ago it last checked in.
-  property double clock: Date.now()
-  readonly property string presence: {
-    if (!service) return ""
-    if (service.paused) return strings.t("paused")
-    if (!(service.seen > 0)) return ""
-    var minutes = Math.max(0, Math.floor((clock - service.seen) / 60000))
-    if (minutes < 2) return strings.t("seenNow")
-    if (minutes < 60) return strings.t("seenMinutes").arg(minutes)
-    if (minutes < 1440) return strings.t("seenHours").arg(Math.floor(minutes / 60))
-    return strings.t("seenDays").arg(Math.floor(minutes / 1440))
-  }
+  // What the header says under the Dot's name: that it is paused.
+  readonly property string presence: service && service.paused ? strings.t("paused") : ""
   readonly property int panelWidth: Math.max(360, Math.min(1000, Math.round(Number(setting("panelWidth", 380))) || 380))
   readonly property int panelHeight: Math.max(280, Math.min(1200, Math.round(Number(setting("panelHeight", 560))) || 560))
   // The dictation was ended with the send button: what was said goes out.
@@ -96,7 +85,7 @@ BarWidget {
   readonly property bool signedOut: service !== null && service.signedOut
 
   onServiceChanged: if (service) service.registerWidget(root)
-  onPanelOpenChanged: if (panelOpen) { clock = Date.now(); pet.perform("waving") }
+  onPanelOpenChanged: if (panelOpen) pet.perform("waving")
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
     target: root.service
@@ -332,7 +321,7 @@ BarWidget {
     interval: 5000
     repeat: true
     running: root.panelOpen && root.service !== null
-    onTriggered: { root.clock = Date.now(); root.service.refresh() }
+    onTriggered: root.service.refresh()
   }
 
   // A panel a reply opened goes away by itself, unless the pointer is on it.

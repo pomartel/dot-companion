@@ -14,9 +14,5 @@
   "getCodex": "Obtenir Codex",
   "loadingOlder": "Chargement des messages précédents…",
   "call": "Appel · %1",
-  "paused": "En pause",
-  "seenNow": "Dernier passage à l’instant",
-  "seenMinutes": "Dernier passage il y a %1 min",
-  "seenHours": "Dernier passage il y a %1 h",
-  "seenDays": "Dernier passage il y a %1 j"
+  "paused": "En pause"
 }
