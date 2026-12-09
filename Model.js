@@ -30,8 +30,9 @@ function attachments(list) {
 }
 
 // The reply of `dot.sh messages`, checked: {room, member, name, avatar, pet,
-// items} or null. `name`, `avatar` and `pet` are "" when the reply does not
-// carry them.
+// presence, items} or null. `name`, `avatar` and `pet` are "" when the reply
+// does not carry them; `presence` is null then, {paused, seen} otherwise, with
+// `seen` the time of the Dot's last check-in in milliseconds, or 0.
 function parse(text) {
   var data
   try { data = JSON.parse(text) } catch (e) { return null }
@@ -49,7 +50,14 @@ function parse(text) {
   var name = typeof data.name === "string" ? data.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 40) : ""
   var avatar = typeof data.avatar === "string" && /^\/[^\s?#%]*\/pomartel\.dot-companion\/avatar$/.test(data.avatar) ? data.avatar : ""
   var pet = typeof data.pet === "string" && /^\/[^\s?#%]*\/pomartel\.dot-companion\/pet-[a-z0-9-]+\.webp$/.test(data.pet) ? data.pet : ""
-  return {room: String(data.room), member: String(data.member), name: name, avatar: avatar, pet: pet, items: items}
+  var presence = null
+  if (data.presence && typeof data.presence === "object") {
+    var seen = typeof data.presence.seen === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(data.presence.seen)
+      ? Date.parse(data.presence.seen) : 0
+    presence = {paused: data.presence.paused === true, seen: isFinite(seen) && seen > 0 ? seen : 0}
+  }
+  return {room: String(data.room), member: String(data.member), name: name, avatar: avatar, pet: pet,
+    presence: presence, items: items}
 }
 
 // How many of the Dot's messages in `items` come after the message `lastId`.

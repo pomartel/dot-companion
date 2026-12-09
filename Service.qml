@@ -32,6 +32,11 @@ Item {
   property int avatarVersion: 0
   // The sheet of frames that animates a Dot whose avatar is a Codex pet.
   property string pet: ""
+  // Whether the Dot is paused and when it last checked in, in milliseconds;
+  // read with its name, and again now and then.
+  property bool paused: false
+  property double seen: 0
+  property double profileAt: 0
   // A message went out from here and the Dot has not answered it yet.
   property bool awaitingReply: false
   // The Dot answered a message sent from here.
@@ -92,7 +97,10 @@ Item {
   function refresh(now) {
     if (fetch.running) return
     if (!now && Date.now() < pausedUntil) return
-    fetch.command = room ? [script, "messages", room, member] : [script, "messages"]
+    // Who the Dot is and how it is doing takes two more requests: asked for
+    // again by someone opening the panel, and every five minutes it is read.
+    var known = room && Date.now() - profileAt < (now ? 30000 : 300000)
+    fetch.command = known ? [script, "messages", room, member] : [script, "messages"]
     fetch.running = true
   }
 
@@ -179,6 +187,11 @@ Item {
       avatarVersion++
     }
     if (data.pet) pet = data.pet
+    if (data.presence) {
+      paused = data.presence.paused
+      seen = data.presence.seen
+      profileAt = Date.now()
+    }
     // Only the reply to a message sent from here announces itself.
     var count = watching || awaitingReply ? Model.fresh(data.items, lastId, true) : 0
     if (data.items.length) lastId = data.items[data.items.length - 1].id

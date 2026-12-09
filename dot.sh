@@ -96,7 +96,8 @@ stop() {
 api=https://chatgpt.com/backend-api
 id_pattern='^[a-zA-Z0-9_~-]+$'
 
-# Sets room, dot_member and profile (the Dot's name and avatar address) after
+# Sets room, dot_member and profile (the Dot's name, avatar address, whether
+# it is paused and when it last checked in) after
 # checking the room is the primary Dot's DM.
 find_room() {
   local primary identity details dot
@@ -107,7 +108,8 @@ find_room() {
     fail 'This account has no primary Dot available.'
   IFS=$'\t' read -r room dot <<<"$identity"
   profile=$(jq -c '.profile | {name: (.display_name // "" | tostring), avatar_url: (.avatar_url // "" | tostring),
-    pet: (if .avatar_type == "codex-pet" then (.avatar_manifest.pet_id? // "" | tostring) else "" end)}' <<<"$primary" 2>/dev/null) || profile='{}'
+    pet: (if .avatar_type == "codex-pet" then (.avatar_manifest.pet_id? // "" | tostring) else "" end),
+    paused: (.is_paused == true or .is_admin_paused == true), seen: (.last_check_in_at // "" | tostring | .[:40])}' <<<"$primary" 2>/dev/null) || profile='{}'
   [[ $room =~ $id_pattern ]] || fail 'Unexpected conversation identifier.'
   details=$(request "$api/messaging/rooms/$room") || stop $? 'The conversation with the Dot could not be verified.'
   dot_member=$(jq -er --arg room "$room" --arg dot "$dot" '
@@ -186,7 +188,7 @@ case ${1:-} in
     ;;
   messages)
     # The plugin passes back the room it was given, to poll with one request.
-    name='' avatar='' pet=''
+    name='' avatar='' pet='' presence=null
     if [[ ${2:-} =~ $id_pattern && ${3:-} =~ $id_pattern ]]; then
       room=$2 dot_member=$3
     else
@@ -194,6 +196,7 @@ case ${1:-} in
       name=$(jq -r '.name // ""' <<<"$profile")
       avatar=$(fetch_avatar)
       pet=$(fetch_pet)
+      presence=$(jq -c '{paused: (.paused == true), seen: (.seen // "")}' <<<"$profile")
     fi
     before=''
     if [[ ${4:-} =~ $id_pattern ]]; then before="&before=$4"; fi
@@ -221,7 +224,8 @@ case ${1:-} in
     fetch_images
     # The plugin gets where an image was put, never where it came from.
     jq -ce --arg room "$room" --arg dot "$dot_member" --arg name "$name" --arg avatar "$avatar" \
-      --arg pet "$pet" --arg files "$cache/files" '{room: $room, member: $dot, name: $name, avatar: $avatar, pet: $pet, items: map(
+      --arg pet "$pet" --argjson presence "$presence" --arg files "$cache/files" '{room: $room, member: $dot, name: $name,
+        avatar: $avatar, pet: $pet, presence: $presence, items: map(
         .files |= map(if .kind == "image" then del(.url) + {path: "\($files)/\(.id)"}
           elif .kind == "file" then del(.url) else . end))}' <<<"$items" || fail 'Unexpected reply from the Dot.'
     ;;

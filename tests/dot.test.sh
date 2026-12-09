@@ -39,7 +39,7 @@ if [[ -n $output ]]; then
   exit 0
 fi
 case $url in
-  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"fireball"}}}' ;;
+  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"fireball"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   */messages\?*) body='{"items":[
     {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello"}},
@@ -90,8 +90,10 @@ check "the pet's frames come from OpenAI, without the session" "https://persiste
   "$(grep spritesheet "$LOG")"
 check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/files/att1")"
 check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/files" -name att5 | wc -l)"
+check "how the Dot is doing" '{"paused":false,"seen":"2026-12-08T23:20:22.262108Z"}' "$(jq -c .presence <<<"$out")"
 run messages room1 dot1
 check "a kept image is not asked for again" 1 "$(requests)"
+check "a quick read does not say how the Dot is doing" null "$(jq -c .presence <<<"$out")"
 
 run messages room1 dot1 m1
 check "older page" 0 "$rc"

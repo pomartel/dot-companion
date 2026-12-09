@@ -13,5 +13,10 @@
   "codexMissing": "Dot utilise la session ChatGPT de Codex. Installez Codex, puis connectez-vous avec votre compte ChatGPT.",
   "getCodex": "Obtenir Codex",
   "loadingOlder": "Chargement des messages précédents…",
-  "call": "Appel · %1"
+  "call": "Appel · %1",
+  "paused": "En pause",
+  "seenNow": "Dernier passage à l’instant",
+  "seenMinutes": "Dernier passage il y a %1 min",
+  "seenHours": "Dernier passage il y a %1 h",
+  "seenDays": "Dernier passage il y a %1 j"
 }

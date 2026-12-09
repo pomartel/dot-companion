@@ -30,6 +30,11 @@ const named = Model.parse(JSON.stringify({room: "r", member: "m", name: " Dac\n<
 assert.strictEqual(named.name, "Dac <b>")
 assert.strictEqual(named.avatar, "/home/u/.cache/pomartel.dot-companion/avatar")
 assert.strictEqual(named.pet, "")
+assert.strictEqual(named.presence, null)
+const present = Model.parse(JSON.stringify({room: "r", member: "m", presence: {paused: "yes", seen: "2026-12-08T23:20:22.262108Z"}, items: []})).presence
+assert.strictEqual(present.paused, false)
+assert.strictEqual(present.seen, Date.parse("2026-12-08T23:20:22.262Z"))
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", presence: {paused: true, seen: "yesterday"}, items: []})).presence.seen, 0)
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-fireball.webp", items: []})).pet, "/home/u/.cache/pomartel.dot-companion/pet-fireball.webp")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-../x.webp", items: []})).pet, "")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", name: 5, avatar: "https://x.test/pomartel.dot-companion/avatar", items: []})).avatar, "")
