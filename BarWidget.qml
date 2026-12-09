@@ -414,6 +414,19 @@ BarWidget {
         width: parent.width
         height: Math.max(naming.height, pet.shown ? pet.height : avatar.height)
 
+        // A see-through band behind the header, from the card's edges down to
+        // halfway to what follows.
+        Rectangle {
+          z: -1
+          x: -panel.padding
+          y: panel.topTrim - panel.padding
+          width: parent.width + panel.padding * 2
+          height: parent.height - y + column.spacing / 2
+          topLeftRadius: Math.max(0, Style.cornerRadius - 1)
+          topRightRadius: topLeftRadius
+          color: Util.alpha(Commons.Color.popups.text, 0.06)
+        }
+
         Image {
           id: avatar
           readonly property bool ready: status === Image.Ready
