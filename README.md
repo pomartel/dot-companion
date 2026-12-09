@@ -1,16 +1,12 @@
 # Omarchy Dot Companion
 
-Your ChatGPT Dot in the Omarchy bar: read the conversation, write or dictate a
-message, and see the reply arrive.
+Read your ChatGPT Dot’s conversation, write or dictate a message, and see its
+reply from the Omarchy bar.
 
-- The conversation as chatgpt.com draws it, with images, links and calls.
-- A Dot that is a Codex pet moves: it waves, listens, works and cheers.
-- Under its name, that the Dot is paused.
-- A message box.
-- A reply to a message sent from here opens the panel by itself, or sends a
-  desktop notification.
-- Dictation with Omarchy's dictation, from a key of your choice.
-- Everything follows your Omarchy theme.
+- View messages, inline images, links, file names and call durations.
+- See when the Dot is paused. If its avatar is a Codex pet, it waves when the
+  panel opens and animates while listening, waiting for a reply or celebrating.
+- Choose whether replies open the panel, show a desktop notification or stay quiet.
 
 This plugin is not made or endorsed by OpenAI. It talks to the same private
 interface the ChatGPT web app uses, which can change without notice.
@@ -51,22 +47,34 @@ Click the bar icon to open the conversation.
 | `Shift+Enter` | New line |
 | `Escape` | Close the panel |
 
-Scroll up to load earlier messages. Click an image to open it, and the
-Dot's name for the full conversation in ChatGPT.
+Your outgoing bubble appears immediately, dimmed while the conversation
+refreshes. If the send fails, the panel restores the text for editing.
+
+Scroll up to load earlier messages. A timestamp appears above the first message
+and after a gap of at least 15 minutes. “Today” and “Yesterday” follow the panel
+language. Older messages show the month and day, plus the year for previous
+years. Dates and times use the system locale.
+
+Click an image to open it in your image viewer. Click the Dot’s name to open
+the full conversation in the running ChatGPT desktop app, or in your browser.
 
 ## Commands and keys
 
 ```sh
 omarchy-shell pomartel.dot-companion toggle    # open or close the panel (also open, close)
-omarchy-shell pomartel.dot-companion dictate   # start a dictation, then send it
+omarchy-shell pomartel.dot-companion dictate   # press once to start, again to finish
 omarchy-shell pomartel.dot-companion cancel    # drop the dictation going on
 omarchy-shell pomartel.dot-companion refresh   # read the conversation again
 ```
 
-`dictate` with the panel open leaves what was said in the message box, to read
-over before sending; with the panel closed, it sends it without showing it. It needs a dictation chosen in Omarchy (Setup > Defaults >
-Dictation). The bar icon is lit while it records and fades in and out until the
-message is sent; should sending fail, the panel opens with the text still there.
+Choose a dictation backend in Omarchy under **Setup → Defaults → Dictation**,
+then use the shortcut twice.
+
+- **Panel open.** The second press leaves the transcription in the message box.
+  Review it and press Enter or click Send when ready.
+- **Panel closed.** The second press sends the transcription directly. The bar
+  icon indicates recording and delivery. If delivery fails, the panel opens
+  with the text ready to retry.
 
 Bind them in `~/.config/hypr/bindings.lua`:
 
@@ -77,8 +85,9 @@ o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 
 ## Settings
 
-The gear in the panel's header changes them; they are kept in the widget's
-entry of `~/.config/omarchy/shell.json`:
+Click the gear in the header to change the settings. Omarchy saves them in the
+widget entry in `~/.config/omarchy/shell.json`. This example opens the panel
+for eight seconds when a reply arrives.
 
 ```json
 { "id": "pomartel.dot-companion", "replyNotifications": "plugin", "replyTimeout": 8 }
@@ -87,28 +96,35 @@ entry of `~/.config/omarchy/shell.json`:
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `replyNotifications` | `"plugin"` | How a reply to a message sent from here shows: `"plugin"` opens the panel, `"system"` sends a desktop notification, `"off"` neither |
-| `replyTimeout` | `8` | How many seconds the panel a reply opened stays, up to 600, or its notification, from 8 to 30; `0` leaves either |
-| `barIcon` | | `"pet"` shows the Dot's own avatar on the bar, in its colors, when it is a Codex pet; the cloud otherwise |
-| `language` | | The panel's language, as `"fr"`: one of the catalogs in `i18n`; Omarchy's language unless set |
+| `replyTimeout` | `8` | Seconds before automatic dismissal. Choose 1–600 for the panel or 8–30 for a notification. Choose `0` to keep either open until dismissed. |
+| `barIcon` | Cloud | Choose `"pet"` to show a Codex pet avatar on the bar when available. |
+| `language` | Automatic | Follow Omarchy or choose English (`"en"`) or French (`"fr"`). |
 | `panelWidth` | `380` | The panel's width, from 360 to 1000 |
 | `panelHeight` | `560` | The most the panel grows to before the conversation scrolls, from 280 to 1200 |
 
-The Dot's name opens the ChatGPT desktop app when it is running.
-
 ## How it reads the conversation
 
-The conversation is read when the panel opens, every five seconds while it is
-open, and for five minutes after a message is sent from here. Nothing runs
-otherwise: a message sent from the web or a phone is there the next time the
-panel opens.
+Opening the panel refreshes the conversation. While open, it checks every five
+seconds. After a send, it checks for replies for up to five minutes, every two
+seconds in the first minute and every five seconds thereafter. Failed reads can
+delay the next attempt. Outside these periods, messages from the web or phone
+appear the next time you open the panel.
 
-## Privacy
+## Privacy and local storage
 
-The plugin talks only to `chatgpt.com`, to `auth.openai.com` when the session
-needs renewing, and to OpenAI's file hosts for the Dot's avatar and, when it is a Codex pet,
-the frames that animate it. The session is
-never put in a command's arguments or its output. Images of the conversation
-are kept in `~/.cache/pomartel.dot-companion/files` for two months.
+The plugin reads and sends messages through `chatgpt.com`. It renews expired
+sessions at the Codex token endpoint (normally `auth.openai.com`). Avatar and pet
+images come from OpenAI’s file hosts. Authentication headers are passed to curl
+through standard input.
+
+The plugin keeps up to 600 messages in memory. Under
+`$XDG_CACHE_HOME/pomartel.dot-companion` (normally
+`~/.cache/pomartel.dot-companion`), `conversation.json` holds up to 32 recent
+messages in plain text, along with profile and attachment metadata. The same
+cache directory is shared by Codex accounts under the same desktop login and
+also holds the avatar and pet artwork. Downloaded conversation images
+live in `files/`. When the plugin tries to download a new image, it also removes
+image files older than 60 days.
 
 ## Development
 
@@ -116,10 +132,12 @@ are kept in `~/.cache/pomartel.dot-companion/files` for two months.
 node tests/model.test.js   # the message model and the Markdown it draws
 bash tests/dot.test.sh     # dot.sh against a pretend ChatGPT
 omarchy plugin validate .
+omarchy agent look plugin .  # render the bar widget in the current theme
 ```
 
-`dot.sh` can be used by itself: `dot.sh send "hello"`, `dot.sh messages`,
-`dot.sh check`.
+From the plugin directory, run `./dot.sh check` to verify the real connection
+or `./dot.sh messages` to read the latest page as JSON. Both are read-only
+with respect to the conversation. `./dot.sh send "hello"` sends a real message.
 
 ## License
 
