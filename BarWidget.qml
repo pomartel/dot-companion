@@ -20,9 +20,6 @@ import qs.Ui
 //                               unless set, up to 600, 0 to leave it open
 //   "language"                  the panel's language, as "fr": one of the
 //                               catalogs in i18n; Omarchy's unless set
-//   "openCommand"               the program that opens the Dot in the browser,
-//                               given its address; the default browser unless
-//                               set
 //   "panelWidth", "panelHeight" the panel's size: 360 to 1000 (380 unless
 //                               set) and 280 to 1200 (560 unless set); the
 //                               height is the most it grows to before the
@@ -73,7 +70,6 @@ BarWidget {
     if (minutes < 1440) return strings.t("seenHours").arg(Math.floor(minutes / 60))
     return strings.t("seenDays").arg(Math.floor(minutes / 1440))
   }
-  readonly property string openCommand: String(setting("openCommand", "") || "")
   readonly property int panelWidth: Math.max(360, Math.min(1000, Math.round(Number(setting("panelWidth", 380))) || 380))
   readonly property int panelHeight: Math.max(280, Math.min(1200, Math.round(Number(setting("panelHeight", 560))) || 560))
   // The dictation was ended with the send button: what was said goes out.
@@ -467,7 +463,7 @@ BarWidget {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-              if (root.service) root.service.openDot(root.openCommand)
+              if (root.service) root.service.openDot()
               root.close()
             }
           }

@@ -92,7 +92,6 @@ In the widget's entry of `~/.config/omarchy/shell.json`:
 | `openOnReplyTimeout` | `8` | How many seconds that panel stays, up to 600; `0` leaves it open |
 | `barIcon` | | `"pet"` shows the Dot's own avatar on the bar, in its colors, when it is a Codex pet; the cloud otherwise |
 | `language` | | The panel's language, as `"fr"`: one of the catalogs in `i18n`; Omarchy's language unless set |
-| `openCommand` | | The program that opens the Dot in the browser, given its address; the default browser unless set |
 | `panelWidth` | `380` | The panel's width, from 360 to 1000 |
 | `panelHeight` | `560` | The most the panel grows to before the conversation scrolls, from 280 to 1200 |
 

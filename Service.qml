@@ -132,14 +132,11 @@ Item {
   }
 
   // Opens the Dot's conversation: in the ChatGPT desktop app when it is
-  // running, which takes it as a codex://dots link; in the browser otherwise,
-  // with the program `command` when the widget is set up with one. It is run
-  // as it is, given the address, without a shell reading it.
-  function openDot(command) {
+  // running, which takes it as a codex://dots link; in the browser otherwise.
+  function openDot() {
     Quickshell.execDetached(["sh", "-c",
       'if pgrep -x ChatGPT >/dev/null 2>&1 && command -v chatgpt >/dev/null 2>&1; then exec chatgpt codex://dots; fi; '
-      + 'case $2 in "") exec xdg-open "$1" ;; "~/"*) exec "$HOME/${2#??}" "$1" ;; *) exec "$2" "$1" ;; esac',
-      "dot", "https://chatgpt.com/dots", String(command || "")])
+      + 'exec xdg-open https://chatgpt.com/dots'])
   }
 
   // Signs Codex in to ChatGPT in a terminal, or shows where to get Codex.
