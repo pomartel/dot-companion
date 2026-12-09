@@ -434,6 +434,8 @@ BarWidget {
           anchors.left: parent.left
           anchors.leftMargin: pet.shown ? pet.width + Style.space(6) : avatar.ready ? avatar.width + Style.space(8) : 0
           anchors.verticalCenter: parent.verticalCenter
+          // The pet stands low in its frame: the name comes down to it.
+          anchors.verticalCenterOffset: pet.shown ? Math.round(pet.height * 0.08) : 0
           Text {
             id: title
             textFormat: Text.PlainText
