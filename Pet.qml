@@ -30,7 +30,9 @@ Item {
     cheering: {row: 8, frames: 6, ms: 160}
   })
   readonly property var current: animations[act] || animations[mood] || animations.idle
-  readonly property bool ready: sprite.status === Image.Ready
+  // AnimatedSprite tells nothing of its loading: a small Image of the same
+  // file says whether the sheet is there.
+  readonly property bool ready: probe.status === Image.Ready
 
   implicitHeight: Math.round(width * frameHeight / frameWidth)
   onCurrentChanged: sprite.currentFrame = 0
@@ -46,6 +48,14 @@ Item {
   }
 
   Timer { id: resting; onTriggered: root.act = "" }
+
+  Image {
+    id: probe
+    visible: false
+    asynchronous: true
+    source: sprite.source
+    sourceSize: Qt.size(8, 8)
+  }
 
   AnimatedSprite {
     id: sprite
