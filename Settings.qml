@@ -28,8 +28,11 @@ ColumnLayout {
     font.pixelSize: Style.font.body
     font.bold: true
   }
+  // A setting's label, centred on its control's height.
   component Name: Text {
     Layout.fillWidth: true
+    Layout.fillHeight: true
+    verticalAlignment: Text.AlignVCenter
     textFormat: Text.PlainText
     color: Commons.Color.popups.text
     font.family: Style.font.family
@@ -68,7 +71,6 @@ ColumnLayout {
   }
   RowLayout {
     Layout.fillWidth: true
-    Layout.topMargin: Style.space(6)
     Name { text: root.strings.t("settingsLanguage") }
     UI.Dropdown {
       Layout.preferredWidth: root.controlWidth
