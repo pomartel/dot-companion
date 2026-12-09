@@ -109,7 +109,7 @@ Item {
     awaitingReply = true
     patience.restart()
     // Nothing is read in the background for a reply nobody is shown.
-    watching = widgets.some(function(w) { return w.openOnReply || w.panelOpen })
+    watching = widgets.some(function(w) { return w.replyNotifications !== "off" || w.panelOpen })
     poll.interval = 2000
     poll.restart()
     refresh()
@@ -146,6 +146,13 @@ Item {
       + 'if command -v omarchy-launch-floating-terminal-with-presentation >/dev/null 2>&1; then '
       + 'exec omarchy-launch-floating-terminal-with-presentation codex login; fi; '
       + 'exec xdg-terminal-exec -e codex login'])
+  }
+
+  // A desktop notification of what the Dot said, as plain text.
+  function notify(text) {
+    var body = String(text || "").trim().slice(0, 300).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    Quickshell.execDetached(["notify-send", "--app-name", "Dot Companion"]
+      .concat(avatar ? ["--icon", avatar] : []).concat(["--", name || "Dot", body]))
   }
 
   function loadOlder() {
@@ -199,7 +206,8 @@ Item {
     if (count <= 0) return
     var shown = widgets.some(function(w) { return w.panelOpen })
     var widget = focusedWidget()
-    if (!shown && watching && widget) widget.showReply()
+    var said = data.items.filter(function(item) { return item.dot })
+    if (!shown && watching && widget) widget.showReply(said.length ? said[said.length - 1].text : "")
     awaitingReply = false
     replied()
   }

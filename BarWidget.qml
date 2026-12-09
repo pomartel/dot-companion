@@ -15,7 +15,9 @@ import qs.Ui
 // closed: once to start, once more to send what was said. `cancel` drops it.
 //
 // Settings, in the widget's shell.json entry:
-//   "openOnReply": false        keeps the panel closed when a reply comes in
+//   "replyNotifications"        how a reply to a message sent from here shows:
+//                               "plugin" opens the panel (unless set), "system"
+//                               sends a desktop notification, "off" neither
 //   "openOnReplyTimeout"        how long a panel a reply opened stays: 8
 //                               unless set, up to 600, 0 to leave it open
 //   "language"                  the panel's language, as "fr": one of the
@@ -47,7 +49,10 @@ BarWidget {
   // "recording" while the microphone listens, "landing" while the dictated
   // text is on its way to the field, "sending" while it goes out.
   property string phase: ""
-  readonly property bool openOnReply: setting("openOnReply", true) !== false
+  readonly property string replyNotifications: {
+    var how = String(setting("replyNotifications", "") || "")
+    return how === "system" || how === "off" ? how : "plugin"
+  }
   readonly property int openOnReplyTimeout: {
     var seconds = Number(setting("openOnReplyTimeout", 8))
     return isNaN(seconds) ? 8 : Math.max(0, Math.min(600, Math.round(seconds)))
@@ -134,8 +139,13 @@ BarWidget {
     else openPanel()
   }
 
-  function showReply() {
-    if (panelOpen || !openOnReply) return
+  // The Dot said `text` in reply to a message sent from here.
+  function showReply(text) {
+    if (panelOpen || replyNotifications === "off") return
+    if (replyNotifications === "system") {
+      if (service) service.notify(text)
+      return
+    }
     quiet = true
     panelOpen = true
   }
