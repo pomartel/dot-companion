@@ -118,6 +118,10 @@ BarWidget {
       else if (root.phase === "landing") root.dropped = true
       else root.phase = ""
     }
+    // Back online, a send that failed for want of a network no longer says so.
+    function onOfflineChanged() {
+      if (!root.service.offline && root.problem === strings.t("offlineSend")) root.problem = ""
+    }
     function onReplied() { pet.perform("cheering"); barPet.perform("cheering") }
   }
   Component.onCompleted: if (service) service.registerWidget(root)
