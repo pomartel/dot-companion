@@ -590,14 +590,15 @@ BarWidget {
           width: root.canDictate ? composer.buttonSize : 0
           height: composer.buttonSize
 
-          // While it records: a stop square in a ring, as chatgpt.com draws it.
+          // While it records: a stop square in a ring, as chatgpt.com draws it,
+          // in the text's color: white on a dark theme, dark on a light one.
           Rectangle {
             anchors.fill: parent
             visible: microphone.live
             radius: width / 2
             color: "transparent"
             border.width: 1
-            border.color: Commons.Color.accent
+            border.color: Commons.Color.popups.text
           }
           // The stop square, its corners a little rounded.
           Rectangle {
@@ -607,7 +608,7 @@ BarWidget {
             width: parent.width - 2 * Math.round(parent.width * 0.32)
             height: width
             radius: Math.max(1, Math.round(width * 0.2))
-            color: Commons.Color.accent
+            color: Commons.Color.popups.text
           }
           Text {
             anchors.centerIn: parent
