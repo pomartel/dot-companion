@@ -56,8 +56,8 @@ lands in the message box, to read over before sending. The send button during
 a dictation ends it and sends. The microphone is there only when a dictation is
 chosen in Omarchy (Setup > Defaults > Dictation).
 
-Scroll up to load earlier messages. Click an image to open it, and
-**Open in ChatGPT** for the full conversation.
+Scroll up to load earlier messages. Click an image to open it, and the
+Dot's name for the full conversation in ChatGPT.
 
 ## Commands and keys
 
@@ -81,7 +81,8 @@ o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 
 ## Settings
 
-In the widget's entry of `~/.config/omarchy/shell.json`:
+The gear in the panel's header changes them; they are kept in the widget's
+entry of `~/.config/omarchy/shell.json`:
 
 ```json
 { "id": "pomartel.dot-companion", "replyNotifications": "plugin", "replyTimeout": 8 }
@@ -96,7 +97,7 @@ In the widget's entry of `~/.config/omarchy/shell.json`:
 | `panelWidth` | `380` | The panel's width, from 360 to 1000 |
 | `panelHeight` | `560` | The most the panel grows to before the conversation scrolls, from 280 to 1200 |
 
-**Open in ChatGPT** uses the ChatGPT desktop app when it is running.
+The Dot's name opens the ChatGPT desktop app when it is running.
 
 ## How it reads the conversation
 

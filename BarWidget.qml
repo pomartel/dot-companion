@@ -39,6 +39,21 @@ BarWidget {
   readonly property var messages: service ? service.messages : []
   readonly property string dotName: service && service.name ? service.name : strings.t("title")
   property bool panelOpen: false
+  // The panel shows the widget's settings instead of the conversation.
+  property bool settingsOpen: false
+  onPanelOpenChanged: if (!panelOpen) settingsOpen = false
+
+  // Changes the widget's shell.json entry: a null value takes the setting out.
+  function save(values) {
+    var entry = {id: moduleName}
+    for (var key in settings) if (key !== "id") entry[key] = settings[key]
+    for (key in values) {
+      if (values[key] === null) delete entry[key]
+      else entry[key] = values[key]
+    }
+    settings = entry
+    if (bar && bar.shell && typeof bar.shell.updateEntryInline === "function") bar.shell.updateEntryInline(moduleName, entry)
+  }
   // What the bar asks of a widget with a panel, to open it from a key:
   // `open`, `close` and `opened`.
   readonly property bool opened: panelOpen
@@ -436,6 +451,7 @@ BarWidget {
           anchors.verticalCenter: parent.verticalCenter
           // The pet stands low in its frame: the name comes down to it.
           anchors.verticalCenterOffset: pet.shown ? Math.round(pet.height * 0.08) : 0
+          // The name opens the Dot in ChatGPT.
           Text {
             id: title
             textFormat: Text.PlainText
@@ -444,6 +460,19 @@ BarWidget {
             font.family: Style.font.family
             font.pixelSize: Style.font.subtitle
             font.bold: true
+            font.underline: titleArea.containsMouse
+            MouseArea {
+              id: titleArea
+              anchors.fill: parent
+              anchors.margins: -Style.space(4)
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                if (root.service) root.service.openDot()
+                root.close()
+              }
+            }
+            PanelToolTip { visible: titleArea.containsMouse; text: strings.t("open") }
           }
           Text {
             visible: text !== ""
@@ -454,32 +483,35 @@ BarWidget {
             font.pixelSize: Style.font.bodySmall
           }
         }
-        Text {
+        // The settings, behind a gear, like the Todoist panel's.
+        Rectangle {
+          id: gear
           anchors.right: parent.right
-          // Centered on the Dot's name, a little higher for the eye: smaller
-          // and in lower case, it otherwise looks low beside it.
-          y: Math.round(naming.y + title.y + (title.height - height) / 2) - Style.space(1)
-          textFormat: Text.PlainText
-          text: strings.t("open")
-          color: openArea.containsMouse ? Commons.Color.popups.text : root.faint
-          font.family: Style.font.family
-          font.pixelSize: Style.font.bodySmall
+          y: Math.round(naming.y + title.y + (title.height - height) / 2)
+          width: Style.space(26)
+          height: width
+          radius: Style.cornerRadius
+          color: root.settingsOpen ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
+            : gearArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
+          GearIcon {
+            anchors.centerIn: parent
+            width: Style.space(16)
+            height: width
+            color: root.settingsOpen || gearArea.containsMouse ? Commons.Color.popups.text : root.faint
+          }
           MouseArea {
-            id: openArea
+            id: gearArea
             anchors.fill: parent
-            anchors.margins: -Style.space(4)
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: {
-              if (root.service) root.service.openDot()
-              root.close()
-            }
+            onClicked: root.settingsOpen = !root.settingsOpen
           }
+          PanelToolTip { visible: gearArea.containsMouse; text: strings.t("settings") }
         }
       }
 
       Text {
-        visible: root.messages.length === 0 && !root.signedOut
+        visible: root.messages.length === 0 && !root.signedOut && !root.settingsOpen
         width: parent.width
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
@@ -492,7 +524,7 @@ BarWidget {
 
       // Without a ChatGPT session to borrow from Codex, the panel asks for one.
       Column {
-        visible: root.signedOut
+        visible: root.signedOut && !root.settingsOpen
         width: parent.width
         topPadding: Style.space(18)
         bottomPadding: Style.space(14)
@@ -558,8 +590,26 @@ BarWidget {
         }
       }
 
+      Flickable {
+        id: settingsView
+        visible: root.settingsOpen
+        width: parent.width
+        height: Math.min(contentHeight, Math.max(Style.space(120), panel.heightCap - panel.verticalContentInset
+          + panel.topTrim - header.height - column.spacing))
+        contentHeight: settingsColumn.implicitHeight + Style.space(6)
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        Settings {
+          id: settingsColumn
+          y: Style.space(6)
+          width: settingsView.width
+          widget: root
+          strings: strings
+        }
+      }
+
       Conversation {
-        visible: root.messages.length > 0
+        visible: root.messages.length > 0 && !root.settingsOpen
         width: parent.width
         // The room panelHeight leaves once the rest of the panel is in.
         maxHeight: Math.max(Style.space(80), panel.heightCap - panel.verticalContentInset + panel.topTrim
@@ -574,7 +624,7 @@ BarWidget {
       // microphone to dictate into it, and a round button to send.
       Rectangle {
         id: composer
-        visible: !root.signedOut
+        visible: !root.signedOut && !root.settingsOpen
         readonly property real buttonSize: Style.space(26)
         width: parent.width
         height: Math.max(field.implicitHeight, buttonSize + Style.space(5) * 2)
