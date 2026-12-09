@@ -456,8 +456,9 @@ BarWidget {
         }
         Text {
           anchors.right: parent.right
-          // On the line the Dot's name sits on.
-          y: Math.round(naming.y + title.y + title.baselineOffset - baselineOffset)
+          // Centered on the Dot's name, a little higher for the eye: smaller
+          // and in lower case, it otherwise looks low beside it.
+          y: Math.round(naming.y + title.y + (title.height - height) / 2) - Style.space(1)
           textFormat: Text.PlainText
           text: strings.t("open")
           color: openArea.containsMouse ? Commons.Color.popups.text : root.faint
