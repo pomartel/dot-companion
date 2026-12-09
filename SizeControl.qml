@@ -8,7 +8,8 @@ import qs.Commons as Commons
 C.SpinBox {
     id: root
     implicitWidth: Style.space(148)
-    implicitHeight: Style.space(36)
+    // As tall as the shell's other controls, its dropdowns among them.
+    implicitHeight: Style.spacing.controlHeight
     stepSize: 20
     editable: true
     leftPadding: down.indicator.width + Style.space(4)
@@ -37,14 +38,14 @@ C.SpinBox {
         border.color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, root.activeFocus ? 0.6 : 0.25)
     }
     down.indicator: Rectangle {
-        width: Style.space(36); height: root.height
+        width: root.height; height: root.height
         radius: Style.cornerRadius
         color: root.down.pressed || root.down.hovered ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.05)
         Text { textFormat: Text.PlainText; color: Commons.Color.popups.text; font.family: root.font.family; anchors.centerIn: parent; text: "−"; font.pixelSize: Style.space(20); opacity: root.value > root.from ? 1 : 0.3 }
     }
     up.indicator: Rectangle {
         x: root.width - width
-        width: Style.space(36); height: root.height
+        width: root.height; height: root.height
         radius: Style.cornerRadius
         color: root.up.pressed || root.up.hovered ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.05)
         Text { textFormat: Text.PlainText; color: Commons.Color.popups.text; font.family: root.font.family; anchors.centerIn: parent; text: "+"; font.pixelSize: Style.space(20); opacity: root.value < root.to ? 1 : 0.3 }
