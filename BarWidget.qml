@@ -409,121 +409,11 @@ BarWidget {
         onPressedChanged: if (pressed) root.engage()
       }
 
+      // Holds the header's place when no conversation runs under it.
       Item {
-        id: header
         width: parent.width
-        height: Math.max(naming.height, pet.shown ? pet.height : avatar.height)
-
-        // A see-through band behind the header, from the card's edges down to
-        // halfway to what follows.
-        Rectangle {
-          z: -1
-          x: -panel.padding
-          y: panel.topTrim - panel.padding
-          width: parent.width + panel.padding * 2
-          height: parent.height - y + column.spacing / 2
-          topLeftRadius: Math.max(0, Style.cornerRadius - 1)
-          topRightRadius: topLeftRadius
-          color: Util.alpha(Commons.Color.popups.text, 0.06)
-        }
-
-        Image {
-          id: avatar
-          readonly property bool ready: status === Image.Ready
-          opacity: ready && !pet.shown ? 1 : 0
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          width: Style.space(22)
-          height: Style.space(22)
-          // The file keeps its path when the avatar changes.
-          source: root.service && root.service.avatar
-            ? "file://" + root.service.avatar + "?" + root.service.avatarVersion : ""
-          sourceSize: Qt.size(Style.space(44), Style.space(44))
-          fillMode: Image.PreserveAspectFit
-          asynchronous: true
-          cache: false
-        }
-        // A Dot that is a Codex pet moves: it waves when the panel opens,
-        // listens to a dictation, works on its answer and cheers when it is
-        // in.
-        Pet {
-          id: pet
-          readonly property bool shown: ready && source !== ""
-          visible: shown
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          width: Style.space(30)
-          height: implicitHeight
-          source: root.service ? root.service.pet : ""
-          playing: root.panelOpen
-          mood: root.mood
-        }
-        Column {
-          id: naming
-          // Anchored, for the header to mirror in a right-to-left language.
-          anchors.left: parent.left
-          anchors.leftMargin: pet.shown ? pet.width + Style.space(6) : avatar.ready ? avatar.width + Style.space(8) : 0
-          anchors.verticalCenter: parent.verticalCenter
-          // The pet stands low in its frame: the name comes down to it.
-          anchors.verticalCenterOffset: pet.shown ? Math.round(pet.height * 0.08) : 0
-          // The name opens the Dot in ChatGPT.
-          Text {
-            id: title
-            textFormat: Text.PlainText
-            text: root.dotName
-            color: Commons.Color.popups.text
-            font.family: Style.font.family
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-            font.underline: titleArea.containsMouse
-            MouseArea {
-              id: titleArea
-              anchors.fill: parent
-              anchors.margins: -Style.space(4)
-              hoverEnabled: true
-              cursorShape: Qt.PointingHandCursor
-              onClicked: {
-                if (root.service) root.service.openDot()
-                root.close()
-              }
-            }
-            PanelToolTip { visible: titleArea.containsMouse; text: strings.t("open") }
-          }
-          Text {
-            visible: text !== ""
-            textFormat: Text.PlainText
-            text: root.presence
-            color: root.faint
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-          }
-        }
-        // The settings, behind a gear, like the Todoist panel's.
-        Rectangle {
-          id: gear
-          anchors.right: parent.right
-          // Centered on the Dot's name, a little higher for the eye.
-          y: Math.round(naming.y + title.y + (title.height - height) / 2) - Style.space(3)
-          width: Style.space(26)
-          height: width
-          radius: Style.cornerRadius
-          color: root.settingsOpen ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
-            : gearArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
-          GearIcon {
-            anchors.centerIn: parent
-            width: Style.space(16)
-            height: width
-            color: root.settingsOpen || gearArea.containsMouse ? Commons.Color.popups.text : root.faint
-          }
-          MouseArea {
-            id: gearArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.settingsOpen = !root.settingsOpen
-          }
-          PanelToolTip { visible: gearArea.containsMouse; text: strings.t("settings") }
-        }
+        height: header.height
+        visible: !conversation.visible
       }
 
       Text {
@@ -625,11 +515,13 @@ BarWidget {
       }
 
       Conversation {
+        id: conversation
         visible: root.messages.length > 0 && !root.settingsOpen
+        topInset: header.height + column.spacing
         width: parent.width
         // The room panelHeight leaves once the rest of the panel is in.
-        maxHeight: Math.max(Style.space(80), panel.heightCap - panel.verticalContentInset + panel.topTrim
-          - header.height - composer.height - column.spacing * 2
+        maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
+          - composer.height - column.spacing
           - (note.visible ? note.height + column.spacing : 0))
         messages: root.messages
         service: root.service
@@ -779,6 +671,126 @@ BarWidget {
         color: Commons.Color.urgent
         font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
+      }
+    }
+
+    Item {
+      id: header
+      // Over the conversation, which scrolls under its see-through band.
+      z: 1
+      y: column.y
+      width: column.width
+      height: Math.max(naming.height, pet.shown ? pet.height : avatar.height)
+
+      // A see-through band behind the header, from the card's edges down to
+      // halfway to what follows.
+      Rectangle {
+        z: -1
+        x: -panel.padding
+        y: panel.topTrim - panel.padding
+        width: parent.width + panel.padding * 2
+        height: parent.height - y + column.spacing / 2
+        topLeftRadius: Math.max(0, Style.cornerRadius - 1)
+        topRightRadius: topLeftRadius
+        color: Util.alpha(Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.06), 0.8)
+      }
+
+      Image {
+        id: avatar
+        readonly property bool ready: status === Image.Ready
+        opacity: ready && !pet.shown ? 1 : 0
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(22)
+        height: Style.space(22)
+        // The file keeps its path when the avatar changes.
+        source: root.service && root.service.avatar
+          ? "file://" + root.service.avatar + "?" + root.service.avatarVersion : ""
+        sourceSize: Qt.size(Style.space(44), Style.space(44))
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        cache: false
+      }
+      // A Dot that is a Codex pet moves: it waves when the panel opens,
+      // listens to a dictation, works on its answer and cheers when it is
+      // in.
+      Pet {
+        id: pet
+        readonly property bool shown: ready && source !== ""
+        visible: shown
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: Style.space(30)
+        height: implicitHeight
+        source: root.service ? root.service.pet : ""
+        playing: root.panelOpen
+        mood: root.mood
+      }
+      Column {
+        id: naming
+        // Anchored, for the header to mirror in a right-to-left language.
+        anchors.left: parent.left
+        anchors.leftMargin: pet.shown ? pet.width + Style.space(6) : avatar.ready ? avatar.width + Style.space(8) : 0
+        anchors.verticalCenter: parent.verticalCenter
+        // The pet stands low in its frame: the name comes down to it.
+        anchors.verticalCenterOffset: pet.shown ? Math.round(pet.height * 0.08) : 0
+        // The name opens the Dot in ChatGPT.
+        Text {
+          id: title
+          textFormat: Text.PlainText
+          text: root.dotName
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+          font.underline: titleArea.containsMouse
+          MouseArea {
+            id: titleArea
+            anchors.fill: parent
+            anchors.margins: -Style.space(4)
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (root.service) root.service.openDot()
+              root.close()
+            }
+          }
+          PanelToolTip { visible: titleArea.containsMouse; text: strings.t("open") }
+        }
+        Text {
+          visible: text !== ""
+          textFormat: Text.PlainText
+          text: root.presence
+          color: root.faint
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+      }
+      // The settings, behind a gear, like the Todoist panel's.
+      Rectangle {
+        id: gear
+        anchors.right: parent.right
+        // Centered on the Dot's name, a little higher for the eye.
+        y: Math.round(naming.y + title.y + (title.height - height) / 2) - Style.space(3)
+        width: Style.space(26)
+        height: width
+        radius: Style.cornerRadius
+        color: root.settingsOpen ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent)
+          : gearArea.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
+        GearIcon {
+          anchors.centerIn: parent
+          width: Style.space(16)
+          height: width
+          color: root.settingsOpen || gearArea.containsMouse ? Commons.Color.popups.text : root.faint
+        }
+        MouseArea {
+          id: gearArea
+          anchors.fill: parent
+          hoverEnabled: true
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.settingsOpen = !root.settingsOpen
+        }
+        PanelToolTip { visible: gearArea.containsMouse; text: strings.t("settings") }
       }
     }
   }

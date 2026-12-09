@@ -16,6 +16,9 @@ ListView {
   // The widget's strings, in the language it is set up with.
   property var strings: null
   property real maxHeight: Style.space(440)
+  // Room left at the top for the panel's header, which the messages scroll
+  // under.
+  property real topInset: 0
   // Follows the newest message until the list is scrolled away from it.
   property bool atEnd: true
   // True while the rows are brought up to date, and the view settles after.
@@ -114,7 +117,8 @@ ListView {
   onContentHeightChanged: if (atEnd) Qt.callLater(settle)
   onHeightChanged: if (atEnd) Qt.callLater(settle)
 
-  height: Math.min(contentHeight, maxHeight)
+  height: Math.min(contentHeight + topInset, maxHeight)
+  topMargin: topInset
   clip: true
   boundsBehavior: Flickable.StopAtBounds
   // Rows a little out of view are kept drawn, for the scrolling to be smooth.
@@ -127,7 +131,7 @@ ListView {
   // Older messages are on their way.
   Rectangle {
     anchors.horizontalCenter: parent.horizontalCenter
-    y: Style.space(4)
+    y: root.topInset + Style.space(4)
     z: 2
     visible: opacity > 0
     opacity: root.service && root.service.loadingOlder ? 1 : 0
