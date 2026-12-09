@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
@@ -44,12 +45,14 @@ ListView {
   // "Dec 7 at 9:19", the year added when it is not this one. The dates and
   // times are written the system's way (LC_TIME), the words in the panel's
   // language.
+  SystemClock { id: clock; precision: SystemClock.Hours; enabled: root.visible }
+
   function stamp(at) {
     var date = root.date(at)
     if (isNaN(date.getTime())) return ""
     var locale = Qt.locale()
     var time = date.toLocaleTimeString(locale, Locale.ShortFormat)
-    var today = new Date()
+    var today = clock.date
     var yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
     var t = function(key) { return root.strings ? root.strings.t(key) : "" }
     if (date.toDateString() === today.toDateString()) return t("stampToday").arg(time)
@@ -73,14 +76,14 @@ ListView {
   function row(message, previous) {
     var timed = !previous || gap(previous.at, message.at) >= 900000
     return {mid: message.id, dot: message.dot, pending: message.pending === true, html: Markup.render(message.text),
-      stamp: timed ? stamp(message.at) : "", sig: message.sig || "",
+      stampAt: timed ? message.at : "", sig: message.sig || "",
       lead: !previous ? 0 : timed ? 1 : previous.dot === message.dot ? 2 : 3}
   }
 
   // Brings the rows up to date with `messages` by adding, changing and
   // removing rows, so the list keeps the ones it has drawn.
   function sync() {
-    var i, index = {}, attached = {}, held = null
+    var i, index = Object.create(null), attached = Object.create(null), held = null
     settling = true
     // Scrolled up, the list stays on the message at its top, whatever is
     // added above it.
@@ -97,9 +100,14 @@ ListView {
     for (i = rows.count - 1; i >= 0; i--) if (!index[rows.get(i).mid]) rows.remove(i)
     for (i = 0; i < messages.length; i++) {
       var next = row(messages[i], i > 0 ? messages[i - 1] : null)
-      if (i >= rows.count || rows.get(i).mid !== next.mid) { rows.insert(i, next); continue }
+      if (i >= rows.count || rows.get(i).mid !== next.mid) {
+        var existing = i + 1
+        while (existing < rows.count && rows.get(existing).mid !== next.mid) existing++
+        if (existing >= rows.count) { rows.insert(i, next); continue }
+        rows.move(existing, i, 1)
+      }
       var known = rows.get(i)
-      if (known.html !== next.html || known.stamp !== next.stamp || known.lead !== next.lead
+      if (known.html !== next.html || known.stampAt !== next.stampAt || known.lead !== next.lead
           || known.sig !== next.sig || known.dot !== next.dot || known.pending !== next.pending) rows.set(i, next)
     }
     if (held) {
@@ -184,7 +192,7 @@ ListView {
     // On its way: faded until it is in.
     required property bool pending
     required property string html
-    required property string stamp
+    required property string stampAt
     required property string sig
     required property int lead
     // Reading `sig` has this looked up again when what came with it changes.
@@ -197,11 +205,11 @@ ListView {
     spacing: Style.space(6)
 
     Text {
-      visible: entry.stamp !== ""
+      visible: text !== ""
       anchors.horizontalCenter: parent.horizontalCenter
       bottomPadding: Style.space(2)
       textFormat: Text.PlainText
-      text: entry.stamp
+      text: entry.stampAt ? root.stamp(entry.stampAt) : ""
       color: Commons.Color.muted
       font.family: root.textFamily
       font.pixelSize: Style.font.caption

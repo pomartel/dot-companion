@@ -1,0 +1,63 @@
+#!/bin/bash
+# Run the installed Omarchy QML components on a private, headless Wayland display.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+compositor=''
+cleanup() {
+  if [[ -n $compositor ]]; then kill "$compositor" 2>/dev/null || true; wait "$compositor" || true; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+export XDG_RUNTIME_DIR=$work/run XDG_CACHE_HOME=$work/cache XDG_CONFIG_HOME=$work/xdg XDG_STATE_HOME=$work/state
+export CODEX_HOME=$work/codex OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+unset WAYLAND_DISPLAY DISPLAY SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE DOT_COMPANION_ACCOUNT
+umask 077
+mkdir -p "$work"/{config,bin,run,cache,codex}
+for file in "$OMARCHY_PATH"/shell/*; do
+  [[ ${file##*/} == shell.qml ]] || ln -s "$file" "$work/config/"
+done
+ln -s "$repo" "$work/config/Dot"
+cp "$repo/tests/PanelTest.qml" "$work/config/shell.qml"
+mkdir -p "$XDG_CACHE_HOME/pomartel.dot-companion"
+printf '%s\n' '{"account":"prior-login","room":"old","member":"dot","items":[{"id":"old","text":"old"}]}' >"$XDG_CACHE_HOME/pomartel.dot-companion/conversation.json"
+printf '%s\n' '{"tokens":{"account_id":"A","access_token":"fixture"}}' >"$CODEX_HOME/auth.json"
+
+# Delay an older page past logout. Newly posted messages appear on the next
+# page only when the test supplies their receipt IDs, as with a lagging read.
+cat >"$work/bin/curl" <<'STUB'
+#!/bin/bash
+set -eu
+account=$(sed -n 's/^ChatGPT-Account-Id: //p')
+printf '%s\n' "${*: -1}" >>"$XDG_RUNTIME_DIR/requests"
+case ${*: -1} in
+  */tbo/primary)
+    jq -nc --arg a "$account" '{selection:{available:true,messaging_room_id:$a,aeon_id:"aeon"},profile:{display_name:$a}}' ;;
+  */messaging/rooms/"$account")
+    jq -nc --arg a "$account" '{type:"DM",id:$a,app_source:"chatgpt:messaging",aeon_id:"aeon",members:[{aeon_id:"aeon",account_user_id:"dot"}]}' ;;
+  */rooms/"$account"/messages\?*)
+    if [[ ${*: -1} == *before=* ]]; then sleep 1.5; fi
+    jq -nc --arg a "$account" '{items:[{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}]}' ;;
+  */rooms/"$account"/messages)
+    jq -c '{request_id,id:("sent-"+.request_id)}' <&3 ;;
+  *) exit 22 ;;
+esac
+printf '\n200'
+STUB
+chmod +x "$work/bin/curl"
+export PATH="$work/bin:$PATH"
+printf '%s\n' 'output * mode 1200x800' >"$work/sway.conf"
+WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
+compositor=$!
+for _ in {1..100}; do
+  for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+    if [[ -S $socket ]]; then export WAYLAND_DISPLAY=${socket##*/}; break 2; fi
+  done
+  sleep 0.05
+done
+[[ -n ${WAYLAND_DISPLAY:-} ]] || { cat "$work/sway.log"; exit 1; }
+export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME='' QT_STYLE_OVERRIDE=''
+if ! timeout 25s qs -p "$work/config" --no-color >"$work/qs.log" 2>&1 || ! grep -q 'PANEL TEST PASSED' "$work/qs.log"; then
+  cat "$work/qs.log"; exit 1
+fi
+echo 'Panel tests passed.'

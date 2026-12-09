@@ -22,6 +22,10 @@ Item {
   property bool signedOut: false
   property bool codexInstalled: true
   onSignedOutChanged: if (signedOut) codexCheck.running = true
+  property string account: ""
+  property string authPath: ""
+  property int generation: 0
+  signal conversationCleared()
   property string room: ""
   property string member: ""
   property string lastId: ""
@@ -41,7 +45,9 @@ Item {
   property bool awaitingReply: false
   // The Dot answered a message sent from here.
   signal replied()
-  property bool watching: false
+  readonly property bool watching: patience.running && widgets.some(function(w) {
+    return w.replyNotifications !== "off" || w.panelOpen
+  })
   property double pausedUntil: 0
   // Older messages are read a page at a time as the conversation is scrolled
   // up, until its first message is reached.
@@ -84,16 +90,18 @@ Item {
 
   // Sends `text` to the Dot. `done` gets "" or what went wrong.
   function send(text, done) {
+    if (!account || signedOut) { if (done) done("Sign in to ChatGPT with Codex."); return }
     if (sender.running) { if (done) done("busy"); return }
-    var item = {id: "pending" + (++pendingSeed), dot: false, at: new Date().toISOString(),
+    var item = {id: "pending:" + (++pendingSeed), dot: false, at: new Date().toISOString(),
       text: String(text).trim().slice(0, 8000), files: [], sig: "", pending: true}
     pending = pending.concat([item])
     messages = messages.concat([item])
+    sender.generation = generation
     sender.item = item
     sender.done = done
     sender.input = String(text)
     // The room was checked when the conversation was read: one request sends.
-    sender.command = room ? [script, "send", "--room", room, "-"] : [script, "send", "-"]
+    sender.command = room ? [script, "send-receipt", "--room", room, "-"] : [script, "send-receipt", "-"]
     sender.running = true
   }
 
@@ -106,11 +114,16 @@ Item {
   // back for a minute, so they do not pile onto a service that is saying no.
   // `now` reads anyway, for someone opening the panel.
   function refresh(now) {
-    if (fetch.running) return
+    if (!account) {
+      if (now || widgets.some(function(w) { return w.panelOpen })) checkContext(true)
+      return
+    }
+    if (fetch.running) { if (now) fetch.again = true; return }
     if (!now && Date.now() < pausedUntil) return
     // Who the Dot is and how it is doing takes two more requests: asked for
     // again by someone opening the panel, and every five minutes it is read.
     var known = room && Date.now() - profileAt < (now ? 30000 : 300000)
+    fetch.generation = generation
     fetch.command = known ? [script, "messages", room, member] : [script, "messages"]
     fetch.running = true
   }
@@ -119,11 +132,8 @@ Item {
     sentAt = Date.now()
     awaitingReply = true
     patience.restart()
-    // Nothing is read in the background for a reply nobody is shown.
-    watching = widgets.some(function(w) { return w.replyNotifications !== "off" || w.panelOpen })
     poll.interval = 2000
-    poll.restart()
-    refresh()
+    if (watching) refresh()
   }
 
   function toggleCard() {
@@ -138,7 +148,8 @@ Item {
 
   // An image the script downloaded, in whatever shows images.
   function openFile(path) {
-    if (/^\/[^\s?#%]*\/pomartel\.dot-companion\/files\/[a-zA-Z0-9_~-]+$/.test(String(path)))
+    var directory = cacheDir + "/rooms/" + room + "/files/"
+    if (room && String(path).startsWith(directory) && Model.ID.test(String(path).slice(directory.length)))
       Quickshell.execDetached(["xdg-open", String(path)])
   }
 
@@ -174,69 +185,64 @@ Item {
   function loadOlder() {
     if (older.running || reachedStart || !room || messages.length === 0) return
     if (Date.now() < pausedUntil) return
+    if (messages[0].pending) return
+    older.generation = generation
     older.command = [script, "messages", room, member, messages[0].id]
     older.running = true
   }
 
   function applyOlder(code, text) {
     var data = code === 0 ? Model.parse(text) : null
+    if (code === 3 || code === 4) { apply(code, ""); return }
     if (!data) { pausedUntil = Date.now() + 60000; return }
-    var merged = Model.merge(messages, data.items, 600)
-    // Nothing new: the first message is in, or no more are kept.
-    if (merged === messages || merged[0].id === messages[0].id) reachedStart = true
-    else messages = merged
+    if (data.room !== room || data.member !== member || !messages.length) return
+    var history = pending.length ? messages.filter(function(m) { return !m.pending }) : messages
+    var merged = Model.merge(history, data.items, 600)
+    reachedStart = merged === history || !merged.length || merged[0].id === messages[0].id
+    if (merged !== history) messages = merged.concat(pending)
   }
 
   function apply(code, text) {
     var data = code === 0 ? Model.parse(text) : null
+    if (code === 4) { clearConversation(); checkContext(true); return }
     failed = !data
-    signedOut = code === 3
-    // Signed out, the panel keeps looking, to open up once the sign-in is done.
-    pausedUntil = data ? 0 : Date.now() + (signedOut ? 4000 : 60000)
-    if (!data) {
-      // Look the conversation up again next time, in case it changed.
-      room = ""
-      member = ""
-      return
+    if (code === 3) {
+      if (!signedOut || messages.length) clearConversation()
+      signedOut = true
     }
+    pausedUntil = data ? 0 : Date.now() + (signedOut ? 4000 : 60000)
+    if (!data) { profileAt = 0; return }
+    if (!account) return
+    if (room && (data.room !== room || data.member !== member)) clearConversation()
+    signedOut = false
     room = data.room
     member = data.member
-    if (data.name) name = data.name
-    if (data.avatar) {
+    if (data.presence) {
+      name = data.name
       avatar = data.avatar
       avatarVersion++
-    }
-    if (data.pet) pet = data.pet
-    if (data.presence) {
+      pet = data.pet
       paused = data.presence.paused
       seen = data.presence.seen
       profileAt = Date.now()
     }
     // Only the reply to a message sent from here announces itself.
     var count = watching || awaitingReply ? Model.fresh(data.items, lastId, true) : 0
-    if (data.items.length) lastId = data.items[data.items.length - 1].id
+    lastId = data.items.length ? data.items[data.items.length - 1].id : ""
     // An unchanged conversation is left alone, and so is what draws it.
     // What was kept from last time gives way to what is read now, so nothing
     // missed or deleted since lingers.
     var held = pending.length > 0
     var read = held ? messages.filter(function(m) { return !m.pending }) : messages
-    var merged = restored ? data.items : Model.merge(read, data.items, 600)
+    var merged = restored ? data.items : Model.latest(read, data, 600)
     restored = false
-    // A message on its way is in once the conversation holds the user's own
-    // with its text.
     if (held) {
-      pending = pending.filter(function(m) {
-        if (sender.item === m) return true
-        var since = Date.parse(m.at) - 120000
-        return !data.items.some(function(said) {
-          return !said.dot && said.text.trim() === m.text && Date.parse(String(said.at).replace(/(\.\d{3})\d+/, "$1")) >= since
-        })
-      })
+      var ids = new Set(merged.map(function(m) { return m.id }))
+      pending = pending.filter(function(m) { return !ids.has(m.serverId) })
     }
-    if (held || merged !== messages) {
-      messages = pending.length ? merged.concat(pending) : merged
-      keep()
-    }
+    var changed = held || merged !== messages
+    if (changed) messages = pending.length ? merged.concat(pending) : merged
+    if (changed || data.presence || !loaded) keep()
     loaded = true
     if (count <= 0) return
     var shown = widgets.some(function(w) { return w.panelOpen })
@@ -251,30 +257,95 @@ Item {
   // the next time the shell starts, while they are read again.
   function keep() {
     if (!room || !member) return
-    store.setText(JSON.stringify({room: room, member: member, name: name, avatar: avatar, pet: pet,
+    store.setText(JSON.stringify({account: account, room: room, member: member, name: name, avatar: avatar, pet: pet,
       presence: {paused: paused}, items: messages.filter(function(m) { return !m.pending }).slice(-32)}) + "\n")
   }
 
   property bool restored: false
 
+  function clearConversation() {
+    generation++
+    room = ""
+    member = ""
+    lastId = ""
+    name = ""
+    avatar = ""
+    pet = ""
+    messages = []
+    pending = []
+    loaded = false
+    restored = false
+    reachedStart = false
+    paused = false
+    awaitingReply = false
+    seen = 0
+    profileAt = 0
+    pausedUntil = 0
+    patience.stop()
+    store.setText("")
+    conversationCleared()
+  }
+
   function restore() {
-    if (messages.length) return
-    var data = Model.parse(store.text())
-    if (!data || !data.items.length) return
-    if (data.name) name = data.name
-    if (data.avatar) avatar = data.avatar
-    if (data.pet) pet = data.pet
+    var raw = store.text()
+    if (!raw) return
+    var data = Model.parse(raw)
+    if (!account || !data || data.account !== account) { store.setText(""); return }
+    room = data.room
+    member = data.member
+    name = data.name
+    avatar = data.avatar
+    pet = data.pet
     paused = data.presence !== null && data.presence.paused
     messages = data.items
-    lastId = data.items[data.items.length - 1].id
+    lastId = messages.length ? messages[messages.length - 1].id : ""
     restored = true
   }
 
-  // Only its owner reads what the Dot said.
+  // Only a local account fingerprint and the watched path reach QML.
+  // Coalesce changes from atomic writes and account switches.
+  function checkContext(refreshAfter) {
+    if (refreshAfter) context.refreshAfter = true
+    if (context.running) context.again = true
+    else context.running = true
+  }
+
   Process {
-    running: true
-    command: ["sh", "-c", 'mkdir -p "$1" && chmod 700 "$1"', "sh", root.cacheDir]
-    onExited: root.restore()
+    id: context
+    property bool again: false
+    property bool refreshAfter: false
+    property bool initialized: false
+    command: [root.script, "context"]
+    stdout: StdioCollector { id: contextOutput }
+    Component.onCompleted: root.checkContext(false)
+    onExited: function(code) {
+      if (again) { again = false; running = true; return }
+      var info = null
+      try { info = JSON.parse(contextOutput.text) } catch (_) {}
+      var next = code === 0 && info ? info.account : ""
+      if (info) root.authPath = info.path
+      var changed = next !== root.account
+      if (initialized && changed) root.clearConversation()
+      root.account = next
+      if (!initialized) root.restore()
+      if (changed || !initialized) root.signedOut = !next
+      initialized = true
+      var wanted = refreshAfter || (changed && root.widgets.some(function(w) { return w.panelOpen }))
+      refreshAfter = false
+      if (wanted && next) root.refresh(true)
+    }
+  }
+
+  component SessionWatch: FileView {
+    preload: false
+    watchChanges: true
+    printErrors: false
+    onFileChanged: { reload(); root.checkContext(root.watching || root.widgets.some(function(w) { return w.panelOpen })) }
+  }
+  SessionWatch { path: root.authPath }
+  SessionWatch {
+    path: Quickshell.env("CODEX_HOME") ? "" :
+      (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/accounts/codex.json"
   }
 
   FileView {
@@ -282,6 +353,7 @@ Item {
     path: root.cacheDir + "/conversation.json"
     blockLoading: true
     atomicWrites: true
+    blockWrites: true
     printErrors: false
   }
 
@@ -317,24 +389,36 @@ Item {
 
   Process {
     id: sender
+    property int generation: 0
+    environment: ({DOT_COMPANION_ACCOUNT: root.account})
     property var done: null
     property var item: null
     property string input: ""
     stdinEnabled: true
     onStarted: { write(input); input = ""; stdinEnabled = false }
-    stdout: StdioCollector {}
+    stdout: StdioCollector { id: receipt }
     stderr: StdioCollector { id: sendError }
     onExited: function(code) {
       stdinEnabled = true
-      // What did not go out leaves the conversation.
-      if (code !== 0 && item) {
-        var gone = item
-        root.pending = root.pending.filter(function(m) { return m !== gone })
-        root.messages = root.messages.filter(function(m) { return m !== gone })
-      }
+      var sentItem = item
       item = null
+      if (generation !== root.generation) return
+      var ack = null
+      if (code === 0) {
+        try { ack = JSON.parse(receipt.text) } catch (_) {}
+        if (!ack || !Model.ID.test(ack.id || "") || (root.room && root.room !== ack.room)) code = 1
+      }
+      if (code === 3 || code === 4) {
+        root.apply(code, "")
+        if (code === 3 && done) done(root.problem(code, sendError.text))
+        return
+      }
+      if (code === 0) sentItem.serverId = ack.id
+      if (code !== 0 || root.messages.some(function(m) { return m.id === sentItem.serverId })) {
+        root.pending = root.pending.filter(function(m) { return m.id !== sentItem.id })
+        root.messages = root.messages.filter(function(m) { return m.id !== sentItem.id })
+      }
       if (code === 0) root.sent()
-      if (code === 3) root.signedOut = true
       if (done) done(root.problem(code, sendError.text))
     }
   }
@@ -348,16 +432,24 @@ Item {
 
   Process {
     id: older
+    property int generation: 0
+    environment: ({DOT_COMPANION_ACCOUNT: root.account})
     stdout: StdioCollector { id: olderOutput }
     stderr: StdioCollector {}
-    onExited: function(code) { root.applyOlder(code, olderOutput.text) }
+    onExited: function(code) { if (generation === root.generation) root.applyOlder(code, olderOutput.text) }
   }
 
   Process {
     id: fetch
+    property int generation: 0
+    property bool again: false
+    environment: ({DOT_COMPANION_ACCOUNT: root.account})
     stdout: StdioCollector { id: output }
     stderr: StdioCollector {}
-    onExited: function(code) { root.apply(code, output.text) }
+    onExited: function(code) {
+      if (generation === root.generation) root.apply(code, output.text)
+      if (again) { again = false; Qt.callLater(function() { root.refresh(true) }) }
+    }
   }
 
   // The Dot answers within the minute after a send: poll faster until then.
@@ -368,7 +460,7 @@ Item {
     running: root.watching
     onTriggered: {
       var since = Date.now() - root.sentAt
-      if (since >= 300000) { root.watching = false; return }
+      if (!root.watching || since >= 300000) return
       interval = since < 60000 ? 2000 : 5000
       root.refresh()
     }

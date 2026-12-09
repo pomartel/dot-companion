@@ -106,6 +106,15 @@ BarWidget {
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
     target: root.service
+    function onConversationCleared() {
+      field.clear()
+      catcher.clear()
+      root.problem = ""
+      root.sendingUnseen = false
+      if (root.phase === "recording") root.cancelDictation()
+      else if (root.phase === "landing") root.dropped = true
+      else root.phase = ""
+    }
     function onReplied() { pet.perform("cheering"); barPet.perform("cheering") }
   }
   Component.onCompleted: if (service) service.registerWidget(root)
@@ -137,7 +146,7 @@ BarWidget {
     if (phase === "recording") headless = false
     quiet = false
     panelOpen = true
-    if (service) service.refresh(true)
+    if (service) service.checkContext(true)
   }
 
   function toggleCard() {
@@ -540,7 +549,7 @@ BarWidget {
           id: conversation
           visible: parent.talking
           topInset: header.height + column.spacing
-          bottomInset: (parent.writing ? composer.height : 0) + column.spacing
+          bottomInset: (root.signedOut ? 0 : composer.height) + column.spacing
           width: parent.width
           // The room panelHeight leaves once the rest of the panel is in.
           maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim

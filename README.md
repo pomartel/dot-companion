@@ -48,7 +48,8 @@ Click the bar icon to open the conversation.
 | `Escape` | Close the panel |
 
 Your outgoing bubble appears immediately, dimmed while the conversation
-refreshes. If the send fails, the panel restores the text for editing.
+refreshes. Two messages with the same text are confirmed independently, using
+the message IDs returned by ChatGPT. If the send fails, the panel restores the text for editing.
 
 Scroll up to load earlier messages. A timestamp appears above the first message
 and after a gap of at least 15 minutes. “Today” and “Yesterday” follow the panel
@@ -105,7 +106,8 @@ for eight seconds when a reply arrives.
 ## How it reads the conversation
 
 Opening the panel refreshes the conversation. While open, it checks every five
-seconds. After a send, it checks for replies for up to five minutes, every two
+seconds. With the panel closed and reply alerts off, it waits until you open
+the panel again. Otherwise, after a send, it checks for replies for up to five minutes, every two
 seconds in the first minute and every five seconds thereafter. Failed reads can
 delay the next attempt. Outside these periods, messages from the web or phone
 appear the next time you open the panel.
@@ -120,20 +122,28 @@ through standard input.
 The plugin keeps up to 600 messages in memory. Under
 `$XDG_CACHE_HOME/pomartel.dot-companion` (normally
 `~/.cache/pomartel.dot-companion`), `conversation.json` holds up to 32 recent
-messages in plain text, along with profile and attachment metadata. The same
-cache directory is shared by Codex accounts under the same desktop login and
-also holds the avatar and pet artwork. Downloaded conversation images
-live in `files/`. When the plugin tries to download a new image, it also removes
-image files older than 60 days.
+messages in plain text, tagged with the local Codex account identity. The panel
+checks that identity before restoring the cache. Signing out or switching
+accounts clears the previous conversation and draft. Older, untagged caches
+are rebuilt on the next read.
+
+Each conversation has its own avatar and attachment directory under
+`rooms/<room-id>/`. When the plugin tries to download a new conversation image,
+it also removes image files older than 60 days from that room’s `files/`
+directory. Public Codex pet artwork is shared.
 
 ## Development
 
 ```sh
 node tests/model.test.js   # the message model and the Markdown it draws
 bash tests/dot.test.sh     # dot.sh against a pretend ChatGPT
+bash tests/panel.test.sh   # QML integration tests with a headless Sway display
 omarchy plugin validate .
 omarchy agent look plugin .  # render the bar widget in the current theme
 ```
+
+The panel tests require Sway and use a temporary Codex session and a simulated
+ChatGPT server.
 
 From the plugin directory, run `./dot.sh check` to verify the real connection
 or `./dot.sh messages` to read the latest page as JSON. Both are read-only

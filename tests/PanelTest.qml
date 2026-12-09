@@ -1,0 +1,143 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons as Commons
+import "Dot" as Dot
+
+// tests/panel.test.sh places this next to the plugin in an isolated shell.
+ShellRoot {
+  id: test
+  Dot.Service { id: service }
+  FileView { id: auth; path: Quickshell.env("CODEX_HOME") + "/auth.json"; atomicWrites: true; blockWrites: true }
+  FileView { id: cache; path: service.cacheDir + "/conversation.json"; blockAllReads: true }
+  FileView { id: requests; path: Quickshell.env("XDG_RUNTIME_DIR") + "/requests"; blockAllReads: true; printErrors: false }
+
+  PanelWindow {
+    anchors { top: true; left: true; right: true }
+    implicitHeight: 32
+    Item {
+      anchors.fill: parent
+      property var shell: QtObject { function serviceFor(id) { return service } }
+      property string position: "top"
+      property int barSize: 32
+      property bool vertical: false
+      property string fontFamily: Commons.Style.font.family
+      property color barForeground: "white"
+      property color urgent: "red"
+      property bool foregroundAnimationEnabled: false
+      property var activePopout: null
+      function requestPopout(key) { activePopout = key }
+      function releasePopout(key) { activePopout = null }
+      function hideTooltip(widget) {}
+      Dot.BarWidget { id: widget; bar: parent; anchors.right: parent.right; height: 32; settings: ({language:"en", replyNotifications:"off"}) }
+    }
+  }
+
+  function check(condition, description) { if (!condition) throw Error(description) }
+  function find(item, predicate) {
+    if (predicate(item)) return item
+    for (var child of item.children) {
+      var match = find(child, predicate)
+      if (match) return match
+    }
+    return null
+  }
+  function readPage(ids) {
+    service.apply(0, JSON.stringify({room:"A", member:"dot", window:{full:false, oldest:""},
+      items:ids.map(function(id) { return {id:id, dot:false, at:"2026-01-01T00:00:00Z", text:"same"} })}))
+  }
+
+  property var panel
+  property var field
+  property var label
+  property int heightBefore
+  property string firstReceipt
+  property string requestLog
+  property double closedAt
+
+  Timer {
+    property int step: 0
+    interval: 150; running: true; repeat: true
+    onTriggered: {
+      try {
+        switch (step) {
+        case 0:
+          if (!service.account) return
+          check(!service.messages.length, "Restored another account's disk cache")
+          widget.open()
+          for (var child of widget.data) if ("focusTarget" in child) test.panel = child
+          test.field = panel.focusTarget
+          break
+        case 1:
+          if (!service.loaded) return
+          test.label = find(field.parent.parent.parent, function(x) { return typeof x.text === "string" && x.text.includes(" at ") })
+          check(label, "English timestamp missing")
+          test.heightBefore = panel.contentHeight
+          widget.save({language:"fr"})
+          widget.settingsOpen = true
+          break
+        case 2:
+          check(label.text.includes(" à "), "Existing timestamp did not change language")
+          check(panel.contentHeight === heightBefore, "Short conversation changed height in settings")
+          widget.settingsOpen = false
+          field.text = "same"
+          widget.submit()
+          break
+        case 3:
+          if (widget.phase !== "" || !service.pending[0]?.serverId) return
+          test.firstReceipt = service.pending[0].serverId
+          field.text = "same"
+          widget.submit()
+          break
+        case 4:
+          if (widget.phase !== "" || !service.pending[1]?.serverId) return
+          readPage(["A", firstReceipt])
+          check(service.pending.length === 1, "One receipt cleared both identical messages")
+          var second = service.pending[0].serverId
+          readPage(["A", firstReceipt, second])
+          check(service.pending.length === 0 && service.messages.length === 3, "Second receipt did not confirm its message")
+          readPage(["A", second])
+          check(service.messages.length === 2, "Deleted message remained visible")
+          field.text = "First account draft"
+          service.loadOlder()
+          break
+        case 5:
+          check(service.loadingOlder, "Older-page request did not start")
+          auth.setText("{}")
+          break
+        case 6:
+          if (!service.signedOut) return
+          cache.reload()
+          check(!service.messages.length && !field.visible && !field.text && !service.name, "Signed-out panel retained private data")
+          check(!cache.text().trim(), "Signed-out cache retained the prior account")
+          auth.setText('{"tokens":{"account_id":"B","access_token":"fixture"}}')
+          break
+        case 7:
+          if (service.room !== "B" || service.loadingOlder) return
+          check(service.messages.length === 1 && service.messages[0].id === "B", "Late read mixed histories")
+          cache.reload()
+          check(JSON.parse(cache.text()).account === service.account, "Wrong account in cache")
+          widget.close()
+          requests.reload()
+          test.requestLog = requests.text()
+          test.closedAt = Date.now()
+          service.sent()
+          break
+        case 8:
+          if (Date.now() - closedAt < 4400) return
+          requests.reload()
+          check(requests.text() === requestLog, "Closed panel polled with notifications off")
+          service.apply(3, "")
+          check(service.signedOut && !service.messages.length, "Session rejection retained the cached account")
+          console.log("PANEL TEST PASSED")
+          Qt.quit()
+          break
+        }
+        step++
+      } catch (error) {
+        console.error("Panel test step", step, error)
+        Qt.quit()
+      }
+    }
+  }
+}

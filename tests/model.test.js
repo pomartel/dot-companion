@@ -26,9 +26,9 @@ assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m; rm", items
 const parsed = Model.parse(JSON.stringify({room: "r1", member: "m1", items: [m("a", true), {id: "b c", text: "x"}, {id: "d", text: 5}]}))
 assert.strictEqual(parsed.items.length, 1)
 assert.strictEqual(parsed.name, "")
-const named = Model.parse(JSON.stringify({room: "r", member: "m", name: " Dac\n<b> ", avatar: "/home/u/.cache/pomartel.dot-companion/avatar", items: []}))
+const named = Model.parse(JSON.stringify({room: "r", member: "m", name: " Dac\n<b> ", avatar: "/home/u/.cache/pomartel.dot-companion/rooms/r/avatar", items: []}))
 assert.strictEqual(named.name, "Dac <b>")
-assert.strictEqual(named.avatar, "/home/u/.cache/pomartel.dot-companion/avatar")
+assert.strictEqual(named.avatar, "/home/u/.cache/pomartel.dot-companion/rooms/r/avatar")
 assert.strictEqual(named.pet, "")
 assert.strictEqual(named.presence, null)
 const present = Model.parse(JSON.stringify({room: "r", member: "m", presence: {paused: "yes", seen: "2026-12-08T23:20:22.262108Z"}, items: []})).presence
@@ -37,14 +37,14 @@ assert.strictEqual(present.seen, Date.parse("2026-12-08T23:20:22.262Z"))
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", presence: {paused: true, seen: "yesterday"}, items: []})).presence.seen, 0)
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-fireball.webp", items: []})).pet, "/home/u/.cache/pomartel.dot-companion/pet-fireball.webp")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-../x.webp", items: []})).pet, "")
-assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", name: 5, avatar: "https://x.test/pomartel.dot-companion/avatar", items: []})).avatar, "")
+assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", name: 5, avatar: "https://x.test/pomartel.dot-companion/rooms/r/avatar", items: []})).avatar, "")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", avatar: "/etc/passwd", items: []})).avatar, "")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", items: Array.from({length: 40}, (_, i) => m("i" + i, false))})).items.length, 32)
 
 const withFiles = Model.parse(JSON.stringify({room: "r", member: "m", items: [{id: "a", text: "", files: [
-  {kind: "image", id: "f1", name: "a.png", path: "/home/u/.cache/pomartel.dot-companion/files/f1", w: 4, h: 2},
+  {kind: "image", id: "f1", name: "a.png", path: "/home/u/.cache/pomartel.dot-companion/rooms/r/files/f1", w: 4, h: 2},
   {kind: "image", id: "f2", name: "b.png", path: "/etc/passwd"},
-  {kind: "image", id: "f3", name: "c.png", path: "/home/u/.cache/pomartel.dot-companion/files/f1"},
+  {kind: "image", id: "f3", name: "c.png", path: "/home/u/.cache/pomartel.dot-companion/rooms/r/files/f1"},
   {kind: "link", id: "f4", name: "A", url: "https://a.test/"},
   {kind: "link", id: "f5", name: "B", url: "file:///etc/passwd"},
   {kind: "call", id: "f6", seconds: 93.4},
@@ -72,4 +72,12 @@ assert.strictEqual(Model.merge(store, [at("d", 4), at("c", 3)], 10).map(m => m.i
 assert.strictEqual(Model.merge(store, [at("c", 3, "edited")], 10)[1].text, "edited")
 assert.strictEqual(Model.merge(store, [Object.assign(at("c", 3), {sig: "x"})], 10)[1].sig, "x")
 assert.strictEqual(Model.merge(store, [at("a", 1), at("d", 4)], 3).map(m => m.id).join(), "b,c,d")
+// Refresh owns only the latest page. Tombstones and omissions in that page
+// disappear without dropping the earlier history loaded by scrolling.
+const history = [at("a", 1), at("b", 2), at("c", 3), at("d", 4)]
+const window = {oldest: history[1].at, full: true}
+assert.strictEqual(Model.latest(history, {window, items: history.slice(1)}, 600), history)
+assert.strictEqual(Model.latest(history, {window, items: [history[1],history[3]]}, 600).map(x => x.id).join(), "a,b,d")
+assert.strictEqual(Model.latest(history, {window: {...window, deleted:["b"]}, items: [history[2],history[3]]}, 600).map(x => x.id).join(), "a,c,d")
+assert.strictEqual(Model.latest(history, {window: {oldest:"",full:false}, items: []}, 600).length, 0)
 console.log("ok")

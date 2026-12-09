@@ -12,6 +12,7 @@
 # Exits with 3 when Codex is not signed in to ChatGPT.
 set +x
 set -euo pipefail
+umask 077
 
 fail() {
   printf 'Dot: %s\n' "$*" >&2
@@ -26,11 +27,21 @@ auth_file=${auth_file:-$HOME/.codex}/auth.json
 if [[ -L $auth_file ]]; then auth_file=$(realpath -- "$auth_file"); fi
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/pomartel.dot-companion
 
-# Prints the headers that carry the session, kept out of arguments and output.
-session() {
-  jq -er '.tokens | select((.access_token // "") != "" and (.account_id // "") != "") |
-    "Authorization: Bearer \(.access_token)\nChatGPT-Account-Id: \(.account_id)\nX-OpenAI-Expected-Account-Id: \(.account_id)"' \
-    "$auth_file" 2>/dev/null
+# Read identity and headers from the same snapshot. A workspace can have
+# several users, so include the signed-in subject when Codex supplies it.
+expected_account=${DOT_COMPANION_ACCOUNT:-}
+read_session() {
+  local snapshot identity
+  snapshot=$(jq -er 'def subject: try (split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub) catch null;
+    .tokens | select((.access_token // "") != "" and (.account_id // "") != "") |
+    ((.id_token | subject) // (.access_token | subject) // "") as $user |
+    ([.account_id, $user] | tojson), "Authorization: Bearer \(.access_token)\nChatGPT-Account-Id: \(.account_id)\nX-OpenAI-Expected-Account-Id: \(.account_id)"' \
+    "$auth_file" 2>/dev/null) || return 3
+  identity=$(sha256sum <<<"${snapshot%%$'\n'*}")
+  account=${identity%% *}
+  headers=${snapshot#*$'\n'}
+  [[ -z $expected_account || $account == "$expected_account" ]] || return 4
+  expected_account=$account
 }
 
 # Renews the session ChatGPT refused, the way Codex does, and writes it back
@@ -43,10 +54,13 @@ renew() {
   mkdir -p "$cache" || return 1
   exec {lock}>>"$cache/renew.lock"
   flock -w 30 "$lock" || return 1
-  if [[ $(session) != "$1" ]]; then exec {lock}>&-; return 0; fi
+  read_session || { exec {lock}>&-; return 1; }
+  if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
   reply=$(curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 1048576 \
     --header 'Content-Type: application/json' --data-binary @- \
     "${CODEX_REFRESH_TOKEN_URL_OVERRIDE:-https://auth.openai.com/oauth/token}" <<<"$ask") || { exec {lock}>&-; return 1; }
+  read_session || { exec {lock}>&-; return 1; }
+  if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
   fresh=$(umask 077 && mktemp -- "$auth_file.XXXXXX") || { exec {lock}>&-; return 1; }
   # The reply goes in on a descriptor: it holds the new session.
   if jq -e --slurpfile reply /dev/fd/3 --arg now "$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)" '
@@ -68,11 +82,11 @@ renew() {
 # holds and a renewed one too, 1 for any other failure.
 request_body=''
 request() {
-  local headers reply try
+  local reply try
   local -a body=()
   if [[ -n $request_body ]]; then body=(--header 'Content-Type: application/json' --data-binary @/dev/fd/3); fi
   for try in 1 2; do
-    headers=$(session) || return 3
+    read_session || return $?
     # Standard input carries the session, another descriptor the message.
     reply=$(curl -q --silent --show-error --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 4194304 --header @- \
       --write-out '\n%{http_code}' "${body[@]}" "$@" <<<"$headers" 3<<<"$request_body") || return 1
@@ -86,6 +100,10 @@ request() {
 
 # Ends on a failed request: with status 3 when it was for want of a session.
 stop() {
+  if (( $1 == 4 )); then
+    printf '%s\n' 'Dot: The active Codex account changed.' >&2
+    exit 4
+  fi
   if (( $1 == 3 )); then
     printf 'Dot: %s\n' 'Sign in to ChatGPT with Codex.' >&2
     exit 3
@@ -126,7 +144,7 @@ fetch_avatar() {
   local url dir file
   url=$(jq -r '.avatar_url // ""' <<<"$profile")
   [[ $url =~ ^https://[a-z0-9.-]+\.oaiusercontent\.com/[^[:space:]]*$ ]] || return 0
-  dir=$cache
+  dir=$cache/rooms/$room
   file=$dir/avatar
   mkdir -p "$dir" || return 0
   if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 10 --max-filesize 2097152 \
@@ -164,12 +182,12 @@ fetch_pet() {
 # next read gets the rest. They come from ChatGPT with the session, are kept
 # only when they are images, and leave after two months.
 fetch_images() {
-  local dir=$cache/files id url headers count=0
+  local dir=$cache/rooms/$room/files id url count=0
   while IFS=$'\t' read -r id url; do
     [[ $id =~ $id_pattern && $url =~ ^https://chatgpt\.com/backend-api/[^[:space:]]+$ ]] || continue
     [[ ! -f $dir/$id ]] || continue
     ((++count <= 4)) || break
-    mkdir -p "$dir" && headers=$(session) || return 0
+    mkdir -p "$dir" && read_session || return 0
     if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 8388608 \
         --header @- --output "$dir/$id.$$" -- "$url" 2>/dev/null <<<"$headers" &&
       [[ $(file --brief --mime-type "$dir/$id.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
@@ -180,6 +198,16 @@ fetch_images() {
   done < <(jq -r '.[].files[] | select(.kind == "image") | [.id, .url] | @tsv' <<<"$items")
   if ((count > 0)); then find "$dir" -maxdepth 1 -type f -mtime +60 -delete 2>/dev/null || true; fi
 }
+
+# The shell can check the local identity before restoring the message cache.
+if [[ ${1:-} == context ]]; then
+  mkdir -p -- "$cache" && chmod 700 -- "$cache"
+  account=''
+  read_session || account=''
+  jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
+  exit
+fi
+case ${1:-} in messages|check|send|send-receipt) read_session || stop $? 'Cannot read the Codex session.' ;; esac
 
 case ${1:-} in
   check)
@@ -221,15 +249,18 @@ case ${1:-} in
             {kind: "call", id: .attachment_id, name: "", seconds: ((.duration_ms // 0) / 1000 | floor)}
           else empty end] | .[:6]} |
       select((.text | test("\\S")) or (.files | length > 0))]' <<<"$page") || fail 'Unexpected reply from the Dot.'
+    # The oldest raw entry and page size include deleted and hidden entries.
+    window=$(jq -ce '.items | {oldest: (map(.created_at) | min // ""), full: (length >= 32), deleted: [.[] | select(.deleted_at != null) | .id]}' <<<"$page")
     fetch_images
     # The plugin gets where an image was put, never where it came from.
     jq -ce --arg room "$room" --arg dot "$dot_member" --arg name "$name" --arg avatar "$avatar" \
-      --arg pet "$pet" --argjson presence "$presence" --arg files "$cache/files" '{room: $room, member: $dot, name: $name,
+      --arg pet "$pet" --argjson presence "$presence" --argjson window "$window" --arg files "$cache/rooms/$room/files" '{window: $window, room: $room, member: $dot, name: $name,
         avatar: $avatar, pet: $pet, presence: $presence, items: map(
         .files |= map(if .kind == "image" then del(.url) + {path: "\($files)/\(.id)"}
           elif .kind == "file" then del(.url) else . end))}' <<<"$items" || fail 'Unexpected reply from the Dot.'
     ;;
-  send)
+  send|send-receipt)
+    mode=$1
     shift
     room=''
     if [[ ${1:-} == --room ]]; then room=${2:-}; shift 2 || true; fi
@@ -242,9 +273,13 @@ case ${1:-} in
       {content: {text: .}, request_id: $id, idempotency_token: $id}')
     response=$(request "$api/messaging/rooms/$room/messages") ||
       stop $? 'Sending was not confirmed. Check the conversation before trying again.'
-    jq -e --arg id "$request_id" --arg pattern "$id_pattern" '
-      select(.request_id == $id) | .id | strings | select(test($pattern))' <<<"$response" >/dev/null ||
+    sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
+      select(.request_id == $id) | .id | strings | select(test($pattern))' <<<"$response") ||
       fail 'Sending was not confirmed. Check the conversation before trying again.'
+    if [[ $mode == send-receipt ]]; then
+      jq -cn --arg id "$sent_id" --arg room "$room" '{id:$id, room:$room}'
+      exit
+    fi
     # The plugin then watches for the reply and shows it.
     omarchy-shell pomartel.dot-companion sent </dev/null >/dev/null 2>&1 &
     printf '%s\n' 'Message sent to the Dot.'
