@@ -148,10 +148,11 @@ Item {
       + 'exec xdg-terminal-exec -e codex login'])
   }
 
-  // A desktop notification of what the Dot said, as plain text.
-  function notify(text) {
+  // A desktop notification of what the Dot said, as plain text, that stays
+  // `seconds`: for good at 0.
+  function notify(text, seconds) {
     var body = String(text || "").trim().slice(0, 300).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    Quickshell.execDetached(["notify-send", "--app-name", "Dot Companion"]
+    Quickshell.execDetached(["notify-send", "--app-name", "Dot Companion", "--expire-time", String(Math.max(0, Math.round(seconds)) * 1000)]
       .concat(avatar ? ["--icon", avatar] : []).concat(["--", name || "Dot", body]))
   }
 

@@ -84,13 +84,13 @@ o.bind("SUPER + SHIFT + period", "Dictate to the Dot", "omarchy-shell pomartel.d
 In the widget's entry of `~/.config/omarchy/shell.json`:
 
 ```json
-{ "id": "pomartel.dot-companion", "replyNotifications": "plugin", "openOnReplyTimeout": 8 }
+{ "id": "pomartel.dot-companion", "replyNotifications": "plugin", "replyTimeout": 8 }
 ```
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `replyNotifications` | `"plugin"` | How a reply to a message sent from here shows: `"plugin"` opens the panel, `"system"` sends a desktop notification, `"off"` neither |
-| `openOnReplyTimeout` | `8` | How many seconds a panel opened by a reply stays, up to 600; `0` leaves it open |
+| `replyTimeout` | `8` | How many seconds the panel a reply opened, or its notification, stays, up to 600; `0` leaves it |
 | `barIcon` | | `"pet"` shows the Dot's own avatar on the bar, in its colors, when it is a Codex pet; the cloud otherwise |
 | `language` | | The panel's language, as `"fr"`: one of the catalogs in `i18n`; Omarchy's language unless set |
 | `panelWidth` | `380` | The panel's width, from 360 to 1000 |

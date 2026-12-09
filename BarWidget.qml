@@ -18,8 +18,8 @@ import qs.Ui
 //   "replyNotifications"        how a reply to a message sent from here shows:
 //                               "plugin" opens the panel (unless set), "system"
 //                               sends a desktop notification, "off" neither
-//   "openOnReplyTimeout"        how long a panel a reply opened stays: 8
-//                               unless set, up to 600, 0 to leave it open
+//   "replyTimeout"              how many seconds that panel or notification
+//                               stays: 8 unless set, up to 600, 0 to leave it
 //   "language"                  the panel's language, as "fr": one of the
 //                               catalogs in i18n; Omarchy's unless set
 //   "panelWidth", "panelHeight" the panel's size: 360 to 1000 (380 unless
@@ -53,8 +53,8 @@ BarWidget {
     var how = String(setting("replyNotifications", "") || "")
     return how === "system" || how === "off" ? how : "plugin"
   }
-  readonly property int openOnReplyTimeout: {
-    var seconds = Number(setting("openOnReplyTimeout", 8))
+  readonly property int replyTimeout: {
+    var seconds = Number(setting("replyTimeout", 8))
     return isNaN(seconds) ? 8 : Math.max(0, Math.min(600, Math.round(seconds)))
   }
   // "pet" puts the Dot's own avatar on the bar, in its colors, when it is a
@@ -143,7 +143,7 @@ BarWidget {
   function showReply(text) {
     if (panelOpen || replyNotifications === "off") return
     if (replyNotifications === "system") {
-      if (service) service.notify(text)
+      if (service) service.notify(text, replyTimeout)
       return
     }
     quiet = true
@@ -337,8 +337,8 @@ BarWidget {
 
   // A panel a reply opened goes away by itself, unless the pointer is on it.
   Timer {
-    interval: Math.max(1, root.openOnReplyTimeout) * 1000
-    running: root.openOnReplyTimeout > 0 && root.panelOpen && root.quiet && !cardHover.hovered
+    interval: Math.max(1, root.replyTimeout) * 1000
+    running: root.replyTimeout > 0 && root.panelOpen && root.quiet && !cardHover.hovered
     onTriggered: root.close()
   }
 
