@@ -373,13 +373,16 @@ BarWidget {
     focusTarget: field
     yielding: root.quiet
     contentWidth: panel.fittedContentWidth(Style.space(root.panelWidth))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(root.panelHeight))
+    contentHeight: panel.fittedContentHeight(column.implicitHeight - topTrim, Style.space(root.panelHeight))
+    // The header starts closer to the top than the card's padding would.
+    readonly property real topTrim: Style.space(6)
     // What the panel may be tall, on a screen too short for panelHeight too.
     readonly property real heightCap: availableCardHeight > 0
       ? Math.min(Style.space(root.panelHeight), availableCardHeight) : Style.space(root.panelHeight)
 
     Column {
       id: column
+      y: -panel.topTrim
       width: parent.width
       spacing: Style.space(10)
 
@@ -555,7 +558,7 @@ BarWidget {
         visible: root.messages.length > 0
         width: parent.width
         // The room panelHeight leaves once the rest of the panel is in.
-        maxHeight: Math.max(Style.space(80), panel.heightCap - panel.verticalContentInset
+        maxHeight: Math.max(Style.space(80), panel.heightCap - panel.verticalContentInset + panel.topTrim
           - header.height - composer.height - column.spacing * 2
           - (note.visible ? note.height + column.spacing : 0))
         messages: root.messages
