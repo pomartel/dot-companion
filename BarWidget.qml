@@ -406,8 +406,8 @@ BarWidget {
     yielding: root.quiet
     contentWidth: panel.fittedContentWidth(Style.space(root.panelWidth))
     contentHeight: panel.fittedContentHeight(column.implicitHeight - topTrim, Style.space(root.panelHeight))
-    // The header starts closer to the top than the card's padding would.
-    readonly property real topTrim: Style.space(6)
+    // The header starts at the top of the card, without its padding.
+    readonly property real topTrim: panel.padding
     // What the panel may be tall, on a screen too short for panelHeight too.
     readonly property real heightCap: availableCardHeight > 0
       ? Math.min(Style.space(root.panelHeight), availableCardHeight) : Style.space(root.panelHeight)
