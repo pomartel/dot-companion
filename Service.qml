@@ -56,6 +56,7 @@ Item {
   property double sentAt: 0
   property var widgets: []
   readonly property string script: decodeURIComponent(Qt.resolvedUrl("dot.sh").toString().replace(/^file:\/\//, ""))
+  readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/pomartel.dot-companion"
 
   function registerWidget(widget) { if (widgets.indexOf(widget) < 0) widgets = widgets.concat([widget]) }
   function unregisterWidget(widget) { widgets = widgets.filter(function(w) { return w !== widget }) }
@@ -201,8 +202,14 @@ Item {
     var count = watching || awaitingReply ? Model.fresh(data.items, lastId, true) : 0
     if (data.items.length) lastId = data.items[data.items.length - 1].id
     // An unchanged conversation is left alone, and so is what draws it.
-    var merged = Model.merge(messages, data.items, 600)
-    if (merged !== messages) messages = merged
+    // What was kept from last time gives way to what is read now, so nothing
+    // missed or deleted since lingers.
+    var merged = restored ? data.items : Model.merge(messages, data.items, 600)
+    restored = false
+    if (merged !== messages) {
+      messages = merged
+      keep()
+    }
     loaded = true
     if (count <= 0) return
     var shown = widgets.some(function(w) { return w.panelOpen })
@@ -211,6 +218,44 @@ Item {
     if (!shown && watching && widget) widget.showReply(said.length ? said[said.length - 1].text : "")
     awaitingReply = false
     replied()
+  }
+
+  // The last messages are kept on disk, for the panel to show them at once
+  // the next time the shell starts, while they are read again.
+  function keep() {
+    if (!room || !member) return
+    store.setText(JSON.stringify({room: room, member: member, name: name, avatar: avatar, pet: pet,
+      presence: {paused: paused}, items: messages.slice(-32)}) + "\n")
+  }
+
+  property bool restored: false
+
+  function restore() {
+    if (messages.length) return
+    var data = Model.parse(store.text())
+    if (!data || !data.items.length) return
+    if (data.name) name = data.name
+    if (data.avatar) avatar = data.avatar
+    if (data.pet) pet = data.pet
+    paused = data.presence !== null && data.presence.paused
+    messages = data.items
+    lastId = data.items[data.items.length - 1].id
+    restored = true
+  }
+
+  // Only its owner reads what the Dot said.
+  Process {
+    running: true
+    command: ["sh", "-c", 'mkdir -p "$1" && chmod 700 "$1"', "sh", root.cacheDir]
+    onExited: root.restore()
+  }
+
+  FileView {
+    id: store
+    path: root.cacheDir + "/conversation.json"
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
   }
 
   // The Dot is not waited on for ever.
