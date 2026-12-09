@@ -568,6 +568,7 @@ BarWidget {
         messages: root.messages
         service: root.service
         strings: strings
+        thinking: root.service !== null && root.service.thinking
       }
 
       // The message box as chatgpt.com draws it: a pill holding the text, a

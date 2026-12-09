@@ -16,6 +16,8 @@ ListView {
   // The widget's strings, in the language it is set up with.
   property var strings: null
   property real maxHeight: Style.space(440)
+  // The Dot is working on an answer: a bubble says so under the last message.
+  property bool thinking: false
   // Follows the newest message until the list is scrolled away from it.
   property bool atEnd: true
   // True while the rows are brought up to date, and the view settles after.
@@ -109,6 +111,7 @@ ListView {
   }
 
   onMessagesChanged: sync()
+  onThinkingChanged: if (atEnd) Qt.callLater(settle)
   onMovementEnded: moved()
   onContentYChanged: if (moving) moved()
   onContentHeightChanged: if (atEnd) Qt.callLater(settle)
@@ -146,6 +149,63 @@ ListView {
       color: Commons.Color.muted
       font.family: root.textFamily
       font.pixelSize: Style.font.caption
+    }
+  }
+
+  // The Dot thinking, as chatgpt.com shows it: a thought cloud and three dots
+  // that light up in turn, in a grey pill on the Dot's side.
+  footer: Item {
+    width: ListView.view.width
+    height: root.thinking ? thought.height + Style.space(10) : 0
+    visible: root.thinking
+
+    Rectangle {
+      id: thought
+      y: Style.space(10)
+      width: thoughtRow.width + Style.space(12) * 2
+      height: Style.space(34)
+      radius: height / 2
+      color: root.dotFill
+
+      Row {
+        id: thoughtRow
+        x: Style.space(12)
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Style.space(8)
+
+        ThoughtCloud {
+          anchors.verticalCenter: parent.verticalCenter
+          width: Style.space(18)
+          height: width
+          color: Commons.Color.popups.text
+        }
+
+        Row {
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(4)
+          Repeater {
+            model: 3
+            Rectangle {
+              id: dot
+              required property int index
+              width: Style.space(6)
+              height: width
+              radius: width / 2
+              color: Commons.Color.popups.text
+              opacity: 0.3
+              // Each dot lights up after the one before it.
+              SequentialAnimation on opacity {
+                running: root.thinking && Style.duration(100) > 0
+                loops: Animation.Infinite
+                PauseAnimation { duration: dot.index * 200 }
+                NumberAnimation { to: 0.85; duration: 300; easing.type: Easing.OutQuad }
+                NumberAnimation { to: 0.3; duration: 300; easing.type: Easing.InQuad }
+                PauseAnimation { duration: (2 - dot.index) * 200 + 300 }
+              }
+            }
+          }
+        }
+      }
     }
   }
 
