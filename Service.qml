@@ -238,7 +238,25 @@ Item {
     restored = false
     if (held) {
       var ids = new Set(merged.map(function(m) { return m.id }))
-      pending = pending.filter(function(m) { return !ids.has(m.serverId) })
+      // A read can land before the send's receipt names the message. The
+      // in-flight bubble then gives way to the first new message of the
+      // user's with its text, so the two are never shown together. Messages
+      // already shown, or claimed by an earlier send, are not it.
+      var known = new Set(read.map(function(m) { return m.id }))
+      var claimed = new Set()
+      pending.forEach(function(m) { if (m.serverId) claimed.add(m.serverId) })
+      pending = pending.filter(function(m) {
+        if (m.serverId) return !ids.has(m.serverId)
+        var since = Date.parse(m.at) - 120000
+        var match = merged.find(function(said) {
+          return !said.dot && !known.has(said.id) && !claimed.has(said.id) && said.text.trim() === m.text
+            && Date.parse(String(said.at).replace(/(\.\d{3})\d+/, "$1")) >= since
+        })
+        if (!match) return true
+        m.serverId = match.id
+        claimed.add(match.id)
+        return false
+      })
     }
     var changed = held || merged !== messages
     if (changed) messages = pending.length ? merged.concat(pending) : merged

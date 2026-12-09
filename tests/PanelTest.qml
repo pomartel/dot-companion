@@ -98,6 +98,17 @@ ShellRoot {
           check(service.pending.length === 0 && service.messages.length === 3, "Second receipt did not confirm its message")
           readPage(["A", second])
           check(service.messages.length === 2, "Deleted message remained visible")
+          // A read that lands before the send's receipt.
+          var now = new Date().toISOString()
+          var flying = {id:"pending:test", dot:false, at:now, text:"fresh", files:[], sig:"", pending:true}
+          service.pending = [flying]
+          service.messages = service.messages.concat([flying])
+          service.apply(0, JSON.stringify({room:"A", member:"dot", window:{full:false, oldest:""}, items:[
+            {id:"A", dot:false, at:"2026-01-01T00:00:00Z", text:"same"},
+            {id:second, dot:false, at:"2026-01-01T00:00:00Z", text:"same"},
+            {id:"fresh1", dot:false, at:now, text:"fresh"}]}))
+          check(!service.pending.length && service.messages.filter(function(m) { return m.text === "fresh" }).length === 1,
+            "In-flight bubble shown beside its message")
           field.text = "First account draft"
           service.loadOlder()
           break
