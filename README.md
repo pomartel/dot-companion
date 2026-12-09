@@ -9,8 +9,7 @@ message, and see the reply arrive.
 - A message box.
 - A reply to a message sent from here opens the panel by itself, or sends a
   desktop notification.
-- Dictation with Omarchy's dictation, from a key of your choice, the panel
-  closed.
+- Dictation with Omarchy's dictation, from a key of your choice.
 - Everything follows your Omarchy theme.
 
 This plugin is not made or endorsed by OpenAI. It talks to the same private
@@ -64,8 +63,8 @@ omarchy-shell pomartel.dot-companion cancel    # drop the dictation going on
 omarchy-shell pomartel.dot-companion refresh   # read the conversation again
 ```
 
-`dictate` closes the panel if it is open, and sends what was said without
-showing it. It needs a dictation chosen in Omarchy (Setup > Defaults >
+`dictate` with the panel open leaves what was said in the message box, to read
+over before sending; with the panel closed, it sends it without showing it. It needs a dictation chosen in Omarchy (Setup > Defaults >
 Dictation). The bar icon is lit while it records and fades in and out until the
 message is sent; should sending fail, the panel opens with the text still there.
 

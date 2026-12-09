@@ -155,13 +155,12 @@ BarWidget {
     panelOpen = true
   }
 
-  // The `dictate` command: starts a dictation with the panel closed, or ends
-  // the one going on. An open panel closes for it.
+  // The `dictate` command: starts a dictation, or ends the one going on. With
+  // the panel open, what was said lands in the message box, to send from
+  // there; closed, it goes out unseen.
   function dictate() {
-    if (phase === "recording") { finishDictation(); return }
-    if (phase !== "") return
-    if (panelOpen) close()
-    startDictation(true)
+    if (phase === "recording") finishDictation()
+    else startDictation(!panelOpen)
   }
 
   function cancelDictation() {
@@ -502,8 +501,13 @@ BarWidget {
         id: settingsView
         visible: root.settingsOpen
         width: parent.width
-        height: Math.min(contentHeight, Math.max(Style.space(120), panel.heightCap - panel.verticalContentInset
-          + panel.topTrim - header.height - column.spacing))
+        // The room the conversation and the message box take, for the panel
+        // to keep its height; without a conversation, what the settings need.
+        readonly property real room: Math.max(Style.space(120), panel.heightCap - panel.verticalContentInset
+          + panel.topTrim - header.height - column.spacing)
+        height: root.messages.length > 0
+          ? Math.min(room, conversation.height + composer.height - header.height)
+          : Math.min(contentHeight, room)
         contentHeight: settingsColumn.implicitHeight + Style.space(6)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
