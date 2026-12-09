@@ -584,7 +584,7 @@ BarWidget {
           id: microphone
           readonly property bool live: root.phase === "recording"
           anchors.right: sendButton.left
-          anchors.rightMargin: root.canDictate ? Style.space(4) : 0
+          anchors.rightMargin: root.canDictate ? Style.space(8) : 0
           anchors.bottom: sendButton.bottom
           visible: root.canDictate
           width: root.canDictate ? composer.buttonSize : 0
