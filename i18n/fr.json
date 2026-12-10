@@ -43,5 +43,6 @@
   "screenshot": "Prendre une capture d’écran",
   "addMore": "Ajouter des fichiers et plus",
   "removeFile": "Retirer %1",
+  "file": "Fichier",
   "offlineFile": "Pas de connexion. Le fichier n’a pas été ajouté."
 }

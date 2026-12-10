@@ -43,5 +43,6 @@
   "screenshot": "Take a screenshot",
   "addMore": "Add files and more",
   "removeFile": "Remove %1",
+  "file": "File",
   "offlineFile": "No connection. The file was not added."
 }

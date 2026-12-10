@@ -372,6 +372,7 @@ ListView {
         id: piece
         required property var modelData
         required property int index
+        readonly property bool isFile: modelData.kind === "file"
         readonly property bool pictured: modelData.kind === "image" && picture.status !== Image.Error
         // An image the Dot wrote in its text, rather than a file sent.
         readonly property bool written: /~md\d+$/.test(String(modelData.id))
@@ -386,8 +387,8 @@ ListView {
         readonly property real pictureWidth: fit > 0 ? Math.round(Style.space(naturalWidth) * fit) : Style.space(120)
         readonly property real pictureHeight: fit > 0 ? Math.round(Style.space(naturalHeight) * fit) : Style.space(120)
         anchors.right: entry.dot ? undefined : parent.right
-        width: pictured ? pictureWidth : chip.width
-        height: pictured ? pictureHeight : chip.height
+        width: pictured ? pictureWidth : isFile ? fileCard.width : chip.width
+        height: pictured ? pictureHeight : isFile ? fileCard.height : chip.height
 
         ClippingRectangle {
           anchors.fill: parent
@@ -411,10 +412,80 @@ ListView {
           }
         }
 
-        // A file, a link, a call, or an image that could not be shown: named.
+        Rectangle {
+          id: fileCard
+          visible: piece.isFile
+          width: Math.min(entry.room, Style.space(236))
+          height: Style.space(52)
+          radius: Style.space(12)
+          color: pieceArea.containsMouse ? Util.mix(root.dotFill, Commons.Color.popups.text, 0.07) : root.dotFill
+          border.width: 1
+          border.color: Util.alpha(Commons.Color.popups.text, pieceArea.containsMouse ? 0.26 : 0.12)
+          Accessible.role: pieceArea.opens ? Accessible.Button : Accessible.StaticText
+          Accessible.name: fileName.text
+          Accessible.description: fileType.text
+          Accessible.onPressAction: if (pieceArea.opens) pieceArea.openAttachment()
+
+          Row {
+            id: fileContent
+            anchors.fill: parent
+            anchors.leftMargin: Style.space(10)
+            anchors.rightMargin: Style.space(10)
+            spacing: Style.space(9)
+
+            Rectangle {
+              id: fileIcon
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(30)
+              height: width
+              radius: Style.space(7)
+              color: Util.mix(root.dotFill, Commons.Color.accent, 0.22)
+
+              Text {
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: "\u{F0214}"
+                font.family: Style.font.family
+                font.pixelSize: Style.space(17)
+                color: Commons.Color.popups.text
+              }
+            }
+
+            Column {
+              anchors.verticalCenter: parent.verticalCenter
+              width: fileContent.width - fileIcon.width - fileContent.spacing
+
+              Text {
+                id: fileName
+                width: parent.width
+                elide: Text.ElideMiddle
+                textFormat: Text.PlainText
+                text: piece.modelData.name || (root.strings ? root.strings.t("file") : "")
+                color: Commons.Color.popups.text
+                font.family: root.textFamily
+                font.pixelSize: Style.font.body
+                font.weight: Font.DemiBold
+              }
+
+              Text {
+                id: fileType
+                textFormat: Text.PlainText
+                text: {
+                  var suffix = /^.+\.([a-z0-9]{1,8})$/i.exec(piece.modelData.name)
+                  return suffix ? suffix[1].toUpperCase() : (root.strings ? root.strings.t("file") : "")
+                }
+                color: Util.mix(root.dotFill, Commons.Color.popups.text, 0.66)
+                font.family: root.textFamily
+                font.pixelSize: Style.font.caption
+              }
+            }
+          }
+        }
+
+        // A link, a call, or an image that could not be shown: named.
         Rectangle {
           id: chip
-          visible: !piece.pictured
+          visible: !piece.pictured && !piece.isFile
           width: Math.min(chipLabel.implicitWidth, entry.room) + Style.space(12) * 2
           height: chipLabel.implicitHeight + Style.space(7) * 2
           radius: height / 2
@@ -432,22 +503,23 @@ ListView {
             color: entry.ink
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
-            font.underline: piece.modelData.kind !== "call" && pieceArea.containsMouse
+            font.underline: piece.modelData.kind === "link" && pieceArea.containsMouse
           }
         }
 
         MouseArea {
           id: pieceArea
           readonly property bool opens: piece.pictured || piece.modelData.kind === "link"
-            || (piece.modelData.kind === "file" && !!piece.modelData.file)
+            || (piece.isFile && !!piece.modelData.file)
           anchors.fill: parent
           enabled: opens
           hoverEnabled: opens
           cursorShape: opens ? Qt.PointingHandCursor : Qt.ArrowCursor
-          onClicked: {
+          onClicked: openAttachment()
+          function openAttachment() {
             if (!root.service) return
             if (piece.modelData.kind === "link") root.service.openLink(piece.modelData.url)
-            else if (piece.modelData.kind === "file") root.service.openSent(piece.modelData.file)
+            else if (piece.isFile) root.service.openSent(piece.modelData.file)
             else root.service.openFile(piece.modelData.path)
           }
         }
