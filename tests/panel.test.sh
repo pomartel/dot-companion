@@ -39,7 +39,9 @@ case ${*: -1} in
     if [[ ${*: -1} == *before=* ]]; then sleep 1.5; fi
     jq -nc --arg a "$account" '{items:[{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}]}' ;;
   */rooms/"$account"/messages)
-    jq -c '{request_id,id:("sent-"+.request_id)}' <&3 ;;
+    body=$(cat <&3)
+    jq -r .content.text <<<"$body" >>"$XDG_RUNTIME_DIR/sent"
+    jq -c '{request_id,id:("sent-"+.request_id)}' <<<"$body" ;;
   */rooms/"$account"/messages/*/reactions)
     method=POST
     for arg in "$@"; do if [[ ${previous:-} == --request ]]; then method=$arg; fi; previous=$arg; done
@@ -53,7 +55,16 @@ printf '\n200'
 STUB
 # What the plugin would show on the desktop.
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$XDG_RUNTIME_DIR/notifications"\n' >"$work/bin/notify-send"
-chmod +x "$work/bin/curl" "$work/bin/notify-send"
+# Omarchy's dictation, set to Hex: it notes each call, and fails to start
+# once the test asks it to.
+cat >"$work/bin/omarchy-dictation" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$1" >>"$XDG_RUNTIME_DIR/dictation"
+if [[ $1 == start && -e $XDG_RUNTIME_DIR/dictation-fails ]]; then echo 'No microphone.' >&2; exit 1; fi
+STUB
+mkdir -p "$XDG_CONFIG_HOME/omarchy/defaults"
+echo hex >"$XDG_CONFIG_HOME/omarchy/defaults/dictation"
+chmod +x "$work/bin/curl" "$work/bin/notify-send" "$work/bin/omarchy-dictation"
 export PATH="$work/bin:$PATH"
 printf '%s\n' 'output * mode 1200x800' >"$work/sway.conf"
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
@@ -66,7 +77,7 @@ for _ in {1..100}; do
 done
 [[ -n ${WAYLAND_DISPLAY:-} ]] || { cat "$work/sway.log"; exit 1; }
 export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME='' QT_STYLE_OVERRIDE=''
-if ! timeout 25s qs -p "$work/config" --no-color >"$work/qs.log" 2>&1 || ! grep -q 'PANEL TEST PASSED' "$work/qs.log"; then
+if ! timeout 45s qs -p "$work/config" --no-color >"$work/qs.log" 2>&1 || ! grep -q 'PANEL TEST PASSED' "$work/qs.log"; then
   cat "$work/qs.log"; exit 1
 fi
 echo 'Panel tests passed.'

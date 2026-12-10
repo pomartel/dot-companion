@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin" "$work/codex"
 export PATH=$work/bin:$PATH CODEX_HOME=$work/codex XDG_CACHE_HOME=$work/cache LOG=$work/log STATUS=$work/status
-export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted
+export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted POSTED=$work/posted
 
 cat >"$work/bin/curl" <<'STUB'
 #!/bin/bash
@@ -51,7 +51,7 @@ if [[ -n $output ]]; then
 fi
 case $url in
   */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"'"${PET:-fireball}"'"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
-  */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
+  */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"'"${DOT_ROOM:-room1}"'","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   */messages\?*) body='{"items":[
     {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello\n\n![A bear](<https://pics.test/bear.jpg>)"},
       "reactions":{"me":"👍","dot1":"❤️","x":5}},
@@ -65,7 +65,7 @@ case $url in
       {"attachment_id":"att4","type":"call","duration_ms":93040},
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
-  */messages) body=$(jq -c '{request_id, id: "sent1"}' </dev/fd/3) ;;
+  */messages) tee "$POSTED" </dev/fd/3 >/dev/null; body=$(jq -c '{request_id, id: "sent1"}' "$POSTED") ;;
   */reactions)
     if [[ $method == POST ]]; then printf '%s %s\n' "$method" "$(cat /dev/fd/3)"; else echo "$method"; fi >>"$REACTED"
     body='{}' ;;
@@ -94,6 +94,14 @@ echo 200 >"$STATUS"
 run messages
 check "no session" 3 "$rc"
 check "no session asks nothing" 0 "$(requests)"
+run check
+check "check without a session" 3 "$rc"
+check "check without a session says so" "Dot: Sign in to ChatGPT with Codex." "$(cat "$work/err")"
+for args in '' 'nope' 'messages-all'; do
+  run $args
+  check "usage for '$args'" "2 0" "$rc $(requests)"
+  check "usage for '$args' names the commands" 1 "$(grep -c '^Usage: dot.sh send .* | check$' "$work/err")"
+done
 
 signed_in() { printf '{"auth_mode":"chatgpt","tokens":{"access_token":"t","account_id":"a","refresh_token":"r","id_token":"i"}}' >"$CODEX_HOME/auth.json"; }
 signed_in
@@ -166,6 +174,16 @@ check "older page asks before" 1 "$(grep -c 'before=m1' "$LOG")"
 run messages 'room1;x' dot1
 check "a bad room is looked up again" 3 "$(requests)"
 
+run check
+check "check" "0 Connection to the Dot verified." "$rc $out"
+check "check finds the room and nothing more" "https://chatgpt.com/backend-api/tbo/primary|https://chatgpt.com/backend-api/messaging/rooms/room1" \
+  "$(cut -d' ' -f1 "$LOG" | paste -sd'|')"
+DOT_ROOM=other run check
+check "check of a room that is not the Dot's" 1 "$rc"
+check "check of a room that is not the Dot's says so" "Dot: The conversation does not belong to the primary Dot." "$(cat "$work/err")"
+run send - <<<"from stdin"
+check "send reads standard input" 0 "$rc"
+check "standard input is what goes out" "from stdin" "$(jq -r .content.text "$work/posted")"
 run send --room room1 hello
 check "send to a known room" 0 "$rc"
 check "send to a known room is one request" 1 "$(requests)"

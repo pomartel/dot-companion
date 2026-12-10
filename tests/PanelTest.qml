@@ -12,6 +12,9 @@ ShellRoot {
   FileView { id: cache; path: service.cacheDir + "/conversation.json"; blockAllReads: true }
   FileView { id: requests; path: Quickshell.env("XDG_RUNTIME_DIR") + "/requests"; blockAllReads: true; printErrors: false }
   FileView { id: reactions; path: Quickshell.env("XDG_RUNTIME_DIR") + "/reactions"; blockAllReads: true; printErrors: false }
+  FileView { id: dictation; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation"; blockAllReads: true; printErrors: false }
+  FileView { id: sent; path: Quickshell.env("XDG_RUNTIME_DIR") + "/sent"; blockAllReads: true; printErrors: false }
+  FileView { id: dictationFails; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation-fails" }
   FileView { id: notifications; path: Quickshell.env("XDG_RUNTIME_DIR") + "/notifications"; blockAllReads: true; printErrors: false }
 
   PanelWindow {
@@ -31,6 +34,8 @@ ShellRoot {
       function requestPopout(key) { activePopout = key }
       function releasePopout(key) { activePopout = null }
       function hideTooltip(widget) {}
+      // Drawn, so its clock runs, but not seen.
+      Dot.Conversation { id: conv; width: 300; height: 200; opacity: 0; strings: Dot.Strings { id: convStrings; language: "en" } }
       Dot.BarWidget { id: widget; bar: parent; anchors.right: parent.right; height: 32; settings: ({language:"en", notifications:"off"}) }
     }
   }
@@ -48,6 +53,7 @@ ShellRoot {
     var message = service.messages.filter(function(m) { return m.id === id })[0]
     return message ? message.rsig : "missing"
   }
+  function said(file, what) { file.reload(); return file.text().split("\n").filter(function(l) { return l === what }).length }
   function readPage(ids) {
     service.apply(0, JSON.stringify({room:"A", member:"dot", window:{full:false, oldest:""},
       items:ids.map(function(id) { return {id:id, dot:false, at:"2026-01-01T00:00:00Z", text:"same"} })}))
@@ -215,6 +221,110 @@ ShellRoot {
             + "POST " + url + 'refused/reactions {"reaction":"👎"}\n', "Reactions sent wrong: " + reactions.text())
           notifications.reload()
           check(notifications.text().includes("The reaction was not saved."), "A reaction not saved said nothing")
+          // Dictation, the panel open: Enter ends it and sends what was
+          // written with what was said.
+          check(service.dictationAvailable && service.dictationTypesBeforeReturning, "Hex dictation not found")
+          widget.openPanel()
+          field.text = "Hello"
+          widget.dictate()
+          check(widget.phase === "recording" && !widget.headless, "Dictation did not start in the panel")
+          widget.submit()
+          check(widget.phase === "landing", "Enter did not end the dictation")
+          break
+        case 10:
+          if (said(dictation, "stop") < 1) return
+          check(said(dictation, "start") === 1, "Dictation not started once")
+          field.text = "Hello dictated"
+          break
+        case 11:
+          if (widget.phase !== "" || said(sent, "Hello dictated") < 1) return
+          check(field.text === "", "A dictated message stayed in the box once sent")
+          // Escape during a dictation: what lands is dropped, and the panel
+          // closes.
+          widget.dictate()
+          widget.cancelDictation()
+          check(widget.phase === "landing" && widget.dropped, "A cancelled dictation was not dropped")
+          break
+        case 12:
+          if (said(dictation, "stop") < 2) return
+          field.text = "dropped"
+          break
+        case 13:
+          if (widget.phase !== "") return
+          check(!widget.panelOpen && field.text === "" && !said(sent, "dropped"), "A cancelled dictation was kept or sent")
+          // The panel closed: the dictation goes out unseen.
+          widget.dictate()
+          check(widget.headless && widget.listening && !widget.panelOpen, "A dictation with the panel closed opened it")
+          widget.dictate()
+          check(widget.phase === "landing" && widget.delivering, "A second dictate did not end the dictation")
+          break
+        case 14:
+          if (said(dictation, "stop") < 3) return
+          widget.landingField.text = "unseen"
+          break
+        case 15:
+          if (widget.phase !== "" || widget.sendingUnseen || said(sent, "unseen") < 1) return
+          check(!widget.panelOpen && !widget.landingField.text, "An unseen dictation opened the panel or stayed")
+          // Cancelled with the panel closed: nothing goes out.
+          widget.dictate()
+          widget.cancelDictation()
+          break
+        case 16:
+          if (said(dictation, "stop") < 4) return
+          widget.landingField.text = "hidden and dropped"
+          break
+        case 17:
+          if (widget.phase !== "") return
+          check(!said(sent, "hidden and dropped") && !widget.panelOpen, "A cancelled unseen dictation went out")
+          // Nothing said: nothing goes out.
+          sent.reload()
+          test.requestLog = sent.text()
+          widget.openPanel()
+          widget.dictate()
+          widget.submit()
+          break
+        case 18:
+          if (said(dictation, "stop") < 5 || widget.phase !== "") return
+          sent.reload()
+          check(sent.text() === requestLog, "A silent dictation sent something")
+          // A dictation that cannot start says why, in the panel.
+          dictationFails.setText("yes")
+          widget.close()
+          widget.dictate()
+          break
+        case 19:
+          if (!widget.problem) return
+          check(widget.problem === "No microphone." && widget.panelOpen && widget.phase === "" && !widget.headless,
+            "A dictation that could not start said nothing: " + widget.problem)
+          // The conversation's times and spacing.
+          check(conv.duration(93) === "1:33" && conv.duration(5) === "0:05" && conv.duration(3600) === "60:00", "Call durations")
+          check(conv.gap("2026-01-01T00:00:00Z", "2026-01-01T00:15:00.123456Z") === 900123 && conv.gap("x", "2026-01-01T00:00:00Z") === 0, "Gaps")
+          var day = function(offset, hour) { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset, hour, 5) }
+          check(conv.stamp(day(0, 9).toISOString()).startsWith("Today at "), "Today's stamp: " + conv.stamp(day(0, 9).toISOString()))
+          check(conv.stamp(day(-1, 9).toISOString()).startsWith("Yesterday at "), "Yesterday's stamp")
+          var older = conv.stamp(day(-9, 9).toISOString())
+          check(older.includes(" at ") && !/Today|Yesterday/.test(older)
+            && older.includes(String(day(-9, 9).getFullYear())) === (day(-9, 9).getFullYear() !== new Date().getFullYear()), "An older stamp: " + older)
+          check(conv.stamp("2020-03-05T12:00:00Z").includes("2020"), "A stamp from another year has no year")
+          check(conv.stamp("nope") === "", "A bad time was stamped")
+          convStrings.language = "fr"
+          test.closedAt = Date.now()
+          break
+        case 20:
+          var today = new Date(); today.setHours(9, 5)
+          if (!conv.stamp(today.toISOString()).startsWith("Aujourd’hui à ")) {
+            check(Date.now() - closedAt < 3000, "French stamp: " + conv.stamp(today.toISOString()))
+            return
+          }
+          // Leads: none first, a time after 15 minutes, less room on the same side.
+          var t = function(min) { return new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString() }
+          conv.messages = [{id:"a", dot:true, at:t(0), text:"a"}, {id:"b", dot:true, at:t(1), text:"b"},
+            {id:"c", dot:false, at:t(2), text:"c"}, {id:"d", dot:false, at:t(20), text:"d"}]
+          var rows = function() { var out = []; for (var i = 0; i < conv.count; i++) { var r = conv.model.get(i); out.push(r.mid + r.lead + (r.stampAt ? "@" : "")) } return out.join() }
+          check(rows() === "a0@,b2,c3,d1@", "Rows: " + rows())
+          // Rows kept, moved and dropped as messages come and go.
+          conv.messages = [{id:"b", dot:true, at:t(1), text:"b"}, {id:"d", dot:false, at:t(20), text:"d edited"}, {id:"e", dot:true, at:t(21), text:"e"}]
+          check(rows() === "b0@,d1@,e3" && conv.model.get(1).html.includes("edited"), "Rows after a change: " + rows())
           // A new conversation drops the reactions still waiting.
           service.react("answer", "✅")
           service.react("phone", "✅")
