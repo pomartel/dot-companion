@@ -748,6 +748,16 @@ BarWidget {
       width: column.width
       height: badge.y + badge.height
       readonly property real figure: pet.shown ? pet.height : avatar.ready ? avatar.height : 0
+      // Pressed, the Dot and its name give a little, as on chatgpt.com.
+      property real pressScale: titleArea.pressed || figureArea.pressed ? 0.95 : 1
+      Behavior on pressScale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+      component Give: Scale {
+        required property Item target
+        origin.x: header.width / 2 - target.x
+        origin.y: header.height / 2 - target.y
+        xScale: header.pressScale
+        yScale: header.pressScale
+      }
 
       Image {
         id: avatar
@@ -764,6 +774,7 @@ BarWidget {
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         cache: false
+        transform: Give { target: avatar }
       }
       // A Dot that is a Codex pet moves: it waves when the panel opens,
       // listens to a dictation, works on its answer and cheers when it is
@@ -782,6 +793,18 @@ BarWidget {
         // It leans toward the pointer anywhere on the card.
         looking: root.panelOpen && cardHover.hovered
         lookAt: looking ? pet.mapFromItem(column, cardHover.point.position.x, cardHover.point.position.y) : Qt.point(0, 0)
+        transform: Give { target: pet }
+      }
+      // The Dot, like its name, opens the menu.
+      MouseArea {
+        id: figureArea
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 0
+        width: pet.shown ? pet.width : avatar.width
+        height: header.figure
+        enabled: header.figure > 0
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.menuOpen = !root.menuOpen
       }
       // The name, in a rounded frame under the Dot, opens it in ChatGPT.
       Rectangle {
@@ -795,6 +818,7 @@ BarWidget {
         color: Commons.Color.popups.background
         border.width: 1
         border.color: Util.alpha(Commons.Color.popups.text, titleArea.containsMouse || root.menuOpen ? 0.35 : 0.18)
+        transform: Give { target: badge }
         Row {
           id: naming
           anchors.centerIn: parent
