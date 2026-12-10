@@ -756,7 +756,7 @@ BarWidget {
       height: badge.y + badge.height
       // Whatever room an avatar leaves around itself, the Dot stands this far
       // from the top, and `figure` is where it ends.
-      readonly property real gap: Style.space(18)
+      readonly property real gap: Style.space(8)
       readonly property real figure: pet.shown ? gap + pet.figureBottom - pet.figureTop
         : avatar.ready ? gap + avatar.drawnBottom - avatar.drawnTop : 0
       // Pressed, the Dot and its name give a little, as on chatgpt.com.
