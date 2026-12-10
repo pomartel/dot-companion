@@ -284,18 +284,27 @@ find_gaze() {
 }
 
 # Downloads the images of `items` not downloaded yet, a few at a time: the
-# next read gets the rest. They come from ChatGPT with the session, are kept
-# only when they are images, and leave after two months.
+# next read gets the rest. Sent ones come from ChatGPT with the session, those
+# written in the text from their site without it. They are kept only when they
+# are images, and leave after two months.
 fetch_images() {
-  local dir=$cache/rooms/$room/files id url count=0
+  local dir=$cache/rooms/$room/files id url count=0 got
   while IFS=$'\t' read -r id url; do
-    [[ $id =~ $id_pattern && $url =~ ^https://chatgpt\.com/backend-api/[^[:space:]]+$ ]] || continue
+    [[ $id =~ $id_pattern && $url =~ ^https://[^[:space:]]+$ ]] || continue
+    # Only an image written in the text is asked of another site.
+    [[ $url =~ ^https://chatgpt\.com/backend-api/ || $id =~ ~md[0-3]$ ]] || continue
     [[ ! -f $dir/$id ]] || continue
     ((++count <= 4)) || break
-    mkdir -p "$dir" && read_session || return 0
-    if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 8388608 \
-        --header @- --output "$dir/$id.$$" -- "$url" 2>/dev/null <<<"$headers" &&
-      [[ $(file --brief --mime-type "$dir/$id.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
+    mkdir -p "$dir" || return 0
+    if [[ $url =~ ^https://chatgpt\.com/backend-api/ ]]; then
+      read_session || return 0
+      curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 8388608 \
+        --header @- --output "$dir/$id.$$" -- "$url" 2>/dev/null <<<"$headers" && got=1 || got=0
+    else
+      curl -q --silent --fail --proto '=https' --proto-redir '=https' --location --max-redirs 3 --max-time 15 \
+        --max-filesize 8388608 --output "$dir/$id.$$" -- "$url" </dev/null 2>/dev/null && got=1 || got=0
+    fi
+    if ((got)) && [[ $(file --brief --mime-type "$dir/$id.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
       mv -f -- "$dir/$id.$$" "$dir/$id"
     else
       rm -f -- "$dir/$id.$$"
@@ -346,12 +355,18 @@ case ${1:-} in
     page=$(request "$api/messaging/rooms/$room/messages?limit=32$before") ||
       stop $? 'The conversation with the Dot could not be read.'
     # Each message with what came with it: images, files, links and calls.
-    items=$(jq -ce --arg dot "$dot_member" --arg id "$id_pattern" '[
+    picture='!\[([^]\n]{0,200})\]\(<?(https://[^\s()<>"]{1,2000})>?\)'
+    items=$(jq -ce --arg dot "$dot_member" --arg id "$id_pattern" --arg picture "$picture" '[
       .items | sort_by(.created_at)[] |
       select(.deleted_at == null and (.id | type == "string" and test($id))) |
+      .id as $mid | (.content.text // "" | tostring | .[:8000]) as $text |
       {id, dot: (.account_user_id == $dot), at: (.created_at | tostring | .[:40]),
-        text: (.content.text // "" | tostring | .[:8000]),
-        files: [(.content.attachments // [])[] | select(.attachment_id | type == "string" and test($id)) |
+        text: ($text | gsub($picture; "")),
+        # An image in the text, written ![name](https://…), shows as one sent.
+        files: ([[$text | match($picture; "g")][:4] | to_entries[] |
+          {kind: "image", id: "\($mid)~md\(.key)", name: (.value.captures[0].string // "" | .[:120]),
+            url: .value.captures[1].string, w: 0, h: 0}] +
+          [(.content.attachments // [])[] | select(.attachment_id | type == "string" and test($id)) |
           if .type == "file" then
             {kind: (if (.file.mime_type // "" | tostring | startswith("image/")) then "image" else "file" end),
               id: .attachment_id, name: (.file.name // "" | tostring | .[:120]),
@@ -362,7 +377,7 @@ case ${1:-} in
               url: (.url // "" | tostring | .[:2000])}
           elif .type == "call" then
             {kind: "call", id: .attachment_id, name: "", seconds: ((.duration_ms // 0) / 1000 | floor)}
-          else empty end] | .[:6]} |
+          else empty end]) | .[:6]} |
       select((.text | test("\\S")) or (.files | length > 0))]' <<<"$page") || fail 'Unexpected reply from the Dot.'
     # The oldest raw entry and page size include deleted and hidden entries.
     window=$(jq -ce '.items | {oldest: (map(.created_at) | min // ""), full: (length >= 32), deleted: [.[] | select(.deleted_at != null) | .id]}' <<<"$page")

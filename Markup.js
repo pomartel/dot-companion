@@ -12,6 +12,8 @@ function render(text, rich) {
   s = s.replace(/(^|\n)([ \t]*)[-*+][ \t]+/g, rich ? "$1\u0001" : "$1$2• ")
   if (rich) s = s.replace(/(^|\n)[ \t]*\d{1,3}[.)][ \t]+/g, "$1\u0002")
   s = s.replace(/(^|\n)#{1,6}[ \t]+([^\n]+)/g, "$1<b>$2</b>")
+  // An image left in the text is a link to it.
+  s = s.replace(/!(\[[^\]\n]+\]\()/g, "$1")
   // A link may be written [label](<url>).
   s = s.replace(/\[([^\]\n]+)\]\((?:&lt;)?(https?:\/\/[^\s)"']+?)(?:&gt;)?\)/g, '<a href="$2">$1</a>')
   s = s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")

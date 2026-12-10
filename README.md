@@ -156,7 +156,9 @@ panel closed, a notification says so.
 
 The plugin reads and sends messages through `chatgpt.com`. It renews expired
 sessions at the Codex token endpoint (normally `auth.openai.com`). Avatar and pet
-images come from OpenAI’s file hosts. Authentication headers are passed to curl
+images come from OpenAI’s file hosts. An image the Dot writes in its text, as
+`![name](https://…)`, is downloaded from its own site, over HTTPS and without
+the session. Authentication headers are passed to curl
 through standard input.
 
 For a Codex pet, the plugin also looks once a week for the sheet of frames

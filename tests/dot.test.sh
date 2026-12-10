@@ -51,7 +51,7 @@ case $url in
   */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"'"${PET:-fireball}"'"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   */messages\?*) body='{"items":[
-    {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello"}},
+    {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello\n\n![A bear](<https://pics.test/bear.jpg>)"}},
     {"id":"m1","account_user_id":"me","created_at":"2026-01-01T00:00:01Z","content":{"text":"hi"}},
     {"id":"m3","account_user_id":"me","created_at":"2026-01-01T00:00:03Z","deleted_at":"x","content":{"text":"gone"}},
     {"id":"m4","account_user_id":"me","created_at":"2026-01-01T00:00:04Z","content":{"text":"  "}},
@@ -120,7 +120,10 @@ check "messages reply" '{"room":"room1","member":"dot1","name":"Dac","ids":"m1,m
   "$(jq -c '{room, member, name, ids: ([.items[].id] | join(",")), dot: [.items[].dot]}' <<<"$out")"
 check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"w\":4,\"h\":2,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att5\"}]" \
   "$(jq -c '.items[2].files' <<<"$out")"
-check "messages finds the room, then gets the pet and the image" 5 "$(requests)"
+check "an image in the text comes as one sent" "\"hello\" [{\"kind\":\"image\",\"id\":\"m2~md0\",\"name\":\"A bear\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/m2~md0\"}]" \
+  "$(jq -c '.items[1] | (.text | rtrimstr("\n\n")), .files' <<<"$out" | paste -sd' ')"
+check "an image in the text is asked of its site, without the session" "https://pics.test/bear.jpg " "$(grep pics.test "$LOG")"
+check "messages finds the room, then gets the pet and the images" 6 "$(requests)"
 check "the pet's frames" "$work/cache/pomartel.dot-companion/pet-fireball.webp image/webp" \
   "$(jq -r .pet <<<"$out") $(file --brief --mime-type "$work/cache/pomartel.dot-companion/pet-fireball.webp")"
 check "the pet's frames come from OpenAI, without the session" "https://persistent.oaistatic.com/codex/pets/v1/fireball-spritesheet-v4.webp " \
