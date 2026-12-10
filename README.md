@@ -6,7 +6,8 @@ reply from the Omarchy bar.
 - View messages, inline images, links, file names and call durations.
 - See when the Dot is paused. If its avatar is a Codex pet, it waves when the
   panel opens and animates while listening, waiting for a reply or celebrating.
-- Choose whether replies open the panel, show a desktop notification or stay quiet.
+- Get notified of the Dot’s replies, of every new message or of nothing, in the
+  panel or as a desktop notification.
 
 This plugin is not made or endorsed by OpenAI. It talks to the same private
 interface the ChatGPT web app uses, which can change without notice.
@@ -91,15 +92,16 @@ Choose **Settings** in the Dot’s menu to change the settings. The arrow beside
 the name, or **Back to the conversation** in the menu, returns to the
 conversation. Omarchy saves them in the
 widget entry in `~/.config/omarchy/shell.json`. This example opens the panel
-for eight seconds when a reply arrives.
+for eight seconds when the Dot sends a new message.
 
 ```json
-{ "id": "pomartel.dot-companion", "replyNotifications": "plugin", "replyTimeout": 8 }
+{ "id": "pomartel.dot-companion", "notifications": "always", "replyIn": "plugin", "replyTimeout": 8 }
 ```
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `replyNotifications` | `"plugin"` | How a reply to a message sent from here shows: `"plugin"` opens the panel, `"system"` sends a desktop notification, `"off"` neither |
+| `notifications` | `"replies"` | What shows by itself: `"replies"` the reply to a message sent from here, `"always"` every new message from the Dot, `"off"` nothing |
+| `replyIn` | `"plugin"` | Where it shows: `"plugin"` opens the panel, `"system"` sends a desktop notification |
 | `replyTimeout` | `8` | Seconds before automatic dismissal. Choose 1–600 for the panel or 8–30 for a notification. Choose `0` to keep either open until dismissed. |
 | `barIcon` | Cloud | Choose `"pet"` to show a Codex pet avatar on the bar when available. |
 | `language` | Automatic | Follow Omarchy or choose English (`"en"`) or French (`"fr"`). |
@@ -109,11 +111,13 @@ for eight seconds when a reply arrives.
 ## How it reads the conversation
 
 Opening the panel refreshes the conversation. While open, it checks every five
-seconds. With the panel closed and reply alerts off, it waits until you open
+seconds. With the panel closed and notifications off, it waits until you open
 the panel again. Otherwise, after a send, it checks for replies for up to five minutes, every two
-seconds in the first minute and every five seconds thereafter. Failed reads can
-delay the next attempt. Outside these periods, messages from the web or phone
-appear the next time you open the panel.
+seconds in the first minute and every five seconds thereafter. With
+notifications set to **Always**, it also checks once a minute with the panel
+closed, so messages the Dot sends by itself show up. Failed reads can delay the
+next attempt. Otherwise, messages from the web or phone appear the next time
+you open the panel.
 
 Without a network, the panel keeps the conversation it has and shows
 **Offline** beside the Dot’s name. It tries again after 5 seconds, then waits

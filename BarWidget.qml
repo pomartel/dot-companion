@@ -14,9 +14,13 @@ import qs.Ui
 // closed: once to start, once more to send what was said. `cancel` drops it.
 //
 // Settings, in the widget's shell.json entry:
-//   "replyNotifications"        how a reply to a message sent from here shows:
-//                               "plugin" opens the panel (unless set), "system"
-//                               sends a desktop notification, "off" neither
+//   "notifications"             what the Dot says that shows by itself:
+//                               "replies" its reply to a message sent from
+//                               here (unless set), "always" every new message,
+//                               read every minute, "off" nothing
+//   "replyIn"                   where it shows: "plugin" opens the panel
+//                               (unless set), "system" sends a desktop
+//                               notification
 //   "replyTimeout"              how many seconds that panel or notification
 //                               stays: 8 unless set, up to 600 for the panel
 //                               and 8 to 30 for a notification, 0 to leave it
@@ -65,9 +69,22 @@ BarWidget {
   // "recording" while the microphone listens, "landing" while the dictated
   // text is on its way to the field, "sending" while it goes out.
   property string phase: ""
-  readonly property string replyNotifications: {
-    var how = String(setting("replyNotifications", "") || "")
-    return how === "system" || how === "off" ? how : "plugin"
+  // The two settings that took over from "replyNotifications", which said
+  // "plugin", "system" or "off" and is still read when they are not set.
+  readonly property string notifications: {
+    var when = String(setting("notifications", "") || "")
+    if (when === "always" || when === "replies" || when === "off") return when
+    return String(setting("replyNotifications", "") || "") === "off" ? "off" : "replies"
+  }
+  readonly property string replyIn: {
+    var where = String(setting("replyIn", "") || "")
+    if (where === "plugin" || where === "system") return where
+    return String(setting("replyNotifications", "") || "") === "system" ? "system" : "plugin"
+  }
+  // Saves both, the old setting taken out; the defaults are left unset.
+  function saveNotifications(when, where) {
+    save({notifications: when === "replies" ? null : when, replyIn: where === "plugin" ? null : where,
+      replyNotifications: null})
   }
   readonly property int replyTimeout: {
     var seconds = Number(setting("replyTimeout", 8))
@@ -161,10 +178,11 @@ BarWidget {
     else openPanel()
   }
 
-  // The Dot said `text` in reply to a message sent from here.
-  function showReply(text) {
-    if (panelOpen || replyNotifications === "off") return
-    if (replyNotifications === "system") {
+  // The Dot said `text`: in reply to a message sent from here, or, when not
+  // `prompted`, by itself.
+  function showReply(text, prompted) {
+    if (panelOpen || notifications === "off" || (!prompted && notifications !== "always")) return
+    if (replyIn === "system") {
       if (service) service.notify(text, replyTimeout <= 0 ? 0 : Math.max(8, Math.min(30, replyTimeout)))
       return
     }

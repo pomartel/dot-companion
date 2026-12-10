@@ -99,27 +99,41 @@ ColumnLayout {
   Heading { text: root.strings.t("settingsReplies") }
   RowLayout {
     Layout.fillWidth: true
-    Name { text: root.strings.t("settingsReplyShows") }
+    Name { text: root.strings.t("settingsNotifications") }
     UI.Dropdown {
       Layout.preferredWidth: root.controlWidth
       showLabel: false
-      value: root.widget.replyNotifications
-      options: [{value: "plugin", label: root.strings.t("settingsReplyPanel")},
-        {value: "system", label: root.strings.t("settingsReplySystem")},
-        {value: "off", label: root.strings.t("settingsReplyOff")}]
-      onChanged: function(value) { root.widget.save({replyNotifications: value === "plugin" ? null : value}) }
+      value: root.widget.notifications
+      options: [{value: "always", label: root.strings.t("settingsNotifyAlways")},
+        {value: "replies", label: root.strings.t("settingsNotifyReplies")},
+        {value: "off", label: root.strings.t("settingsNotifyOff")}]
+      onChanged: function(value) { root.widget.saveNotifications(value, root.widget.replyIn) }
     }
   }
   RowLayout {
     Layout.fillWidth: true
-    enabled: root.widget.replyNotifications !== "off"
+    enabled: root.widget.notifications !== "off"
+    opacity: enabled ? 1 : 0.4
+    Name { text: root.strings.t("settingsReplyIn") }
+    UI.Dropdown {
+      Layout.preferredWidth: root.controlWidth
+      showLabel: false
+      value: root.widget.replyIn
+      options: [{value: "plugin", label: root.strings.t("settingsReplyPanel")},
+        {value: "system", label: root.strings.t("settingsReplySystem")}]
+      onChanged: function(value) { root.widget.saveNotifications(root.widget.notifications, value) }
+    }
+  }
+  RowLayout {
+    Layout.fillWidth: true
+    enabled: root.widget.notifications !== "off"
     opacity: enabled ? 1 : 0.4
     Name { text: root.strings.t("settingsReplyTimeout") }
     // A notification stays from 8 to 30 seconds, or until it is closed with
     // 0: the shell shows it no shorter or longer.
     SizeControl {
       id: timeout
-      readonly property bool notifying: root.widget.replyNotifications === "system"
+      readonly property bool notifying: root.widget.replyIn === "system"
       Layout.preferredWidth: root.controlWidth
       value: notifying ? root.notificationSeconds(root.widget.replyTimeout) : root.widget.replyTimeout
       from: 0; to: notifying ? 30 : 600; stepSize: 1

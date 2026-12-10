@@ -9,8 +9,9 @@ import "Model.js" as Model
 // The Dot's conversation, shared by the widget on every bar. It is read when
 // a panel opens, and every few seconds for five minutes after a send from
 // here, so the reply shows up by itself. An open panel reads it every few
-// seconds too. Nothing runs otherwise: a message sent from the web or a phone
-// is there the next time the panel opens.
+// seconds too, and a widget set to notify of every message every minute.
+// Nothing runs otherwise: a message sent from the web or a phone is there the
+// next time the panel opens.
 Item {
   id: root
 
@@ -50,8 +51,10 @@ Item {
   // The Dot answered a message sent from here.
   signal replied()
   readonly property bool watching: patience.running && widgets.some(function(w) {
-    return w.replyNotifications !== "off" || w.panelOpen
+    return w.notifications !== "off" || w.panelOpen
   })
+  // A widget shows every new message from the Dot, its replies or not.
+  readonly property bool alwaysWatching: widgets.some(function(w) { return w.notifications === "always" })
   property double pausedUntil: 0
   // Older messages are read a page at a time as the conversation is scrolled
   // up, until its first message is reached.
@@ -240,8 +243,11 @@ Item {
       seen = data.presence.seen
       profileAt = Date.now()
     }
-    // Only the reply to a message sent from here announces itself.
-    var count = watching || awaitingReply ? Model.fresh(data.items, lastId, true) : 0
+    // The reply to a message sent from here announces itself, and anything
+    // new for a widget that shows every message.
+    var prompted = watching || awaitingReply
+    var count = prompted ? Model.fresh(data.items, lastId, true)
+      : alwaysWatching ? Model.fresh(data.items, lastId, false) : 0
     lastId = data.items.length ? data.items[data.items.length - 1].id : ""
     // An unchanged conversation is left alone, and so is what draws it.
     // What was kept from last time gives way to what is read now, so nothing
@@ -280,7 +286,8 @@ Item {
     var shown = widgets.some(function(w) { return w.panelOpen })
     var widget = focusedWidget()
     var said = data.items.filter(function(item) { return item.dot })
-    if (!shown && watching && widget) widget.showReply(said.length ? said[said.length - 1].text : "")
+    if (!shown && (watching || alwaysWatching) && widget)
+      widget.showReply(said.length ? said[said.length - 1].text : "", prompted)
     awaitingReply = false
     replied()
   }
@@ -500,8 +507,17 @@ Item {
       if (!root.offline) return
       root.offlineDelay = 0
       root.pausedUntil = 0
-      if (root.watching || root.widgets.some(function(w) { return w.panelOpen })) root.refresh(true)
+      if (root.watching || root.alwaysWatching || root.widgets.some(function(w) { return w.panelOpen })) root.refresh(true)
     }
+  }
+
+  // Set to show every message, the conversation is read every minute with
+  // the panel closed, when nothing reads it sooner.
+  Timer {
+    interval: 60000
+    repeat: true
+    running: root.alwaysWatching && root.account !== "" && !root.signedOut && !root.watching
+    onTriggered: if (!root.widgets.some(function(w) { return w.panelOpen })) root.refresh()
   }
 
   // The Dot answers within the minute after a send: poll faster until then.

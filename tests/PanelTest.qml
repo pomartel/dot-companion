@@ -29,7 +29,7 @@ ShellRoot {
       function requestPopout(key) { activePopout = key }
       function releasePopout(key) { activePopout = null }
       function hideTooltip(widget) {}
-      Dot.BarWidget { id: widget; bar: parent; anchors.right: parent.right; height: 32; settings: ({language:"en", replyNotifications:"off"}) }
+      Dot.BarWidget { id: widget; bar: parent; anchors.right: parent.right; height: 32; settings: ({language:"en", notifications:"off"}) }
     }
   }
 
@@ -148,6 +148,15 @@ ShellRoot {
           check(widget.problem === "", "Offline send error outlived the outage")
           service.apply(3, "")
           check(service.signedOut && service.messages.length === shown && shown > 0, "Session rejection dropped the conversation")
+          widget.settings = {replyNotifications:"system"}
+          check(widget.notifications === "replies" && widget.replyIn === "system", "Old reply setting not carried over")
+          widget.saveNotifications("always", widget.replyIn)
+          check(widget.settings.notifications === "always" && widget.settings.replyIn === "system"
+            && !("replyNotifications" in widget.settings), "Notification settings not saved in place of the old one")
+          check(service.alwaysWatching, "Always does not read the conversation")
+          widget.settings = {notifications:"replies"}
+          widget.showReply("unprompted", false)
+          check(!widget.panelOpen && !service.alwaysWatching, "A message the Dot sent by itself showed with Replies")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break
