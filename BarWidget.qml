@@ -615,6 +615,7 @@ BarWidget {
           // Opened by a reply, the panel fits it, until it is clicked.
           replyOnly: root.quiet
           notice: root.signedOut ? "" : root.problem
+          noticeTop: header.height + Style.space(4)
           service: root.service
           strings: strings
         }

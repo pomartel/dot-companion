@@ -20,6 +20,8 @@ ListView {
   property var strings: null
   // What went wrong, shown over the top of the conversation.
   property string notice: ""
+  // Where it shows: just under the header.
+  property real noticeTop: topInset + Style.space(4)
   // The bubble whose text is selected: the message box keeps the keyboard,
   // and copies it from there.
   property Item selecting: null
@@ -263,7 +265,7 @@ ListView {
   Notice {
     readonly property bool loading: root.service !== null && root.service.loadingOlder
     anchors.horizontalCenter: parent.horizontalCenter
-    y: root.topInset + Style.space(4)
+    y: root.noticeTop
     z: 2
     maxWidth: root.width - Style.space(16) * 2
     visible: opacity > 0
