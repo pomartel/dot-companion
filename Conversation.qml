@@ -126,8 +126,10 @@ ListView {
     settling = true
     // Scrolled up, the list stays on the message at its top, whatever is
     // added above it.
+    // It is the first one under the header: at the very top of the list,
+    // only the header's margin is under the list's top.
     if (!atEnd && rows.count > 0) {
-      var top = indexAt(width / 2, contentY + 1)
+      var top = indexAt(width / 2, contentY + topMargin + 1)
       var item = top >= 0 ? itemAtIndex(top) : null
       if (item) held = {mid: rows.get(top).mid, offset: item.y - contentY}
     }
@@ -152,8 +154,10 @@ ListView {
     if (held) {
       for (i = 0; i < rows.count && rows.get(i).mid !== held.mid; i++) ;
       if (i < rows.count) {
+        // Drawn, it goes back exactly where it was.
         positionViewAtIndex(i, ListView.Beginning)
-        contentY -= held.offset
+        var kept = itemAtIndex(i)
+        if (kept) contentY = kept.y - held.offset
       }
     }
     Qt.callLater(settle)

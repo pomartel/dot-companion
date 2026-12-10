@@ -49,6 +49,22 @@ ShellRoot {
     }
     return null
   }
+  // Messages from..to, alternating sides, a minute apart, some long.
+  function history(from, to) {
+    var out = []
+    for (var i = from; i < to; i++) out.push({id:"h" + i, dot:i % 2 === 0, at:new Date(Date.UTC(2026, 0, 2, 0, i)).toISOString(),
+      text:"message " + i + (i % 3 ? "" : " that runs long enough to take more than one line in the list")})
+    return out
+  }
+  // The message shown at `y` in the list, or the one `mid`, and how far
+  // from the list's top it is drawn.
+  function shownAt(y, mid) {
+    var index = -1
+    if (mid) { for (var i = 0; i < conv.count; i++) if (conv.model.get(i).mid === mid) index = i }
+    else index = conv.indexAt(conv.width / 2, conv.contentY + y)
+    var item = index >= 0 ? conv.itemAtIndex(index) : null
+    return {mid: index >= 0 ? conv.model.get(index).mid : "", offset: item ? item.y - conv.contentY : NaN}
+  }
   function rsig(id) {
     var message = service.messages.filter(function(m) { return m.id === id })[0]
     return message ? message.rsig : "missing"
@@ -66,6 +82,7 @@ ShellRoot {
   property string firstReceipt
   property string requestLog
   property double closedAt
+  property var anchor
 
   Timer {
     property int step: 0
@@ -329,6 +346,22 @@ ShellRoot {
           // Rows kept, moved and dropped as messages come and go.
           conv.messages = [{id:"b", dot:true, at:t(1), text:"b"}, {id:"d", dot:false, at:t(20), text:"d edited"}, {id:"e", dot:true, at:t(21), text:"e"}]
           check(rows() === "b0@,d1@,e3" && conv.model.get(1).html.includes("edited"), "Rows after a change: " + rows())
+          // A conversation taller than the list, under a header, shown from its end.
+          conv.topInset = 60
+          conv.maxHeight = 260
+          conv.messages = history(10, 40)
+          break
+        case 21:
+          // Scrolled to its top, where older messages are asked for.
+          conv.atEnd = false
+          conv.contentY = conv.originY - conv.topMargin
+          test.anchor = shownAt(conv.topInset + 20)
+          conv.messages = history(0, 40)
+          break
+        case 22:
+          var after = shownAt(-1, anchor.mid)
+          check(conv.count === 40 && !conv.atEnd && Math.abs(after.offset - anchor.offset) < 1,
+            "Older messages moved the list: " + JSON.stringify(anchor) + " then " + JSON.stringify(after))
           // A new conversation drops the reactions still waiting.
           service.react("answer", "✅")
           service.react("phone", "✅")
