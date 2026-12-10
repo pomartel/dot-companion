@@ -20,6 +20,14 @@ ListView {
   property var strings: null
   // What went wrong, shown over the top of the conversation.
   property string notice: ""
+  // The bubble whose text is selected: the message box keeps the keyboard,
+  // and copies it from there.
+  property Item selecting: null
+  function copySelection() {
+    if (!selecting || selecting.selectedText === "") return false
+    selecting.copy()
+    return true
+  }
   property real maxHeight: Style.space(440)
   // Room left at the top for the panel's header, which the messages scroll
   // under.
@@ -408,15 +416,31 @@ ListView {
       radius: Math.min(height / 2, Style.space(17))
       color: entry.fill
 
-      Text {
+      // Its text can be selected, as on chatgpt.com, without taking the
+      // keyboard from the message box.
+      TextEdit {
         id: body
         x: bubble.sidePadding
         y: Style.space(8)
         // Its width on one line fits the bubble to a short message.
         width: Math.min(Math.ceil(implicitWidth), entry.room - bubble.sidePadding * 2)
-        wrapMode: Text.Wrap
+        wrapMode: TextEdit.Wrap
+        readOnly: true
+        selectByMouse: true
+        activeFocusOnPress: false
+        selectionColor: entry.ink
+        selectedTextColor: entry.fill
+        // One selection at a time in the conversation.
+        onSelectedTextChanged: {
+          if (selectedText !== "") {
+            if (root.selecting && root.selecting !== body) root.selecting.deselect()
+            root.selecting = body
+          } else if (root.selecting === body) {
+            root.selecting = null
+          }
+        }
         // Markup.render escapes the Dot’s text and writes every tag itself.
-        textFormat: Text.RichText
+        textFormat: TextEdit.RichText
         // A RichText leaves out linkColor: links take the ink here. Bold is
         // semibold, lighter beside the regular text.
         text: entry.html.replace(/<a href=/g, '<a style="color:' + entry.ink + '" href=')
@@ -428,7 +452,7 @@ ListView {
         MouseArea {
           anchors.fill: parent
           acceptedButtons: Qt.NoButton
-          cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+          cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor
         }
       }
 

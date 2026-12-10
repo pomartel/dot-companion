@@ -686,6 +686,9 @@ BarWidget {
               } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
                 root.submit()
                 event.accepted = true
+              } else if (event.matches(StandardKey.Copy) && field.selectedText === "" && conversation.copySelection()) {
+                // What is selected in a bubble, the box holding the keyboard.
+                event.accepted = true
               } else if (event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)) {
                 // Omarchy pastes this way when the last window was a terminal.
                 field.paste()
