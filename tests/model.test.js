@@ -56,12 +56,15 @@ const withFiles = Model.parse(JSON.stringify({room: "r", member: "m", items: [{i
   {kind: "link", id: "f4", name: "A", url: "https://a.test/"},
   {kind: "link", id: "f5", name: "B", url: "file:///etc/passwd"},
   {kind: "call", id: "f6", seconds: 93.4},
-  {kind: "file", id: "f7", name: "a\n.pdf", url: "https://a.test/"},
+  {kind: "file", id: "f7", name: "a\n.pdf", url: "https://a.test/", file: "CalpicoFile_1"},
+  {kind: "file", id: "f9", name: "b", file: "../x"},
   {kind: "script", id: "f8"}]}]})).items[0]
-assert.strictEqual(withFiles.files.map(f => f.kind + ":" + f.id).join(), "image:f1,link:f4,call:f6,file:f7")
+assert.strictEqual(withFiles.files.map(f => f.kind + ":" + f.id).join(), "image:f1,link:f4,call:f6,file:f7,file:f9")
 assert.strictEqual(withFiles.files[2].seconds, 93)
 assert.strictEqual(withFiles.files[3].name, "a .pdf")
 assert.strictEqual(withFiles.files[3].url, undefined)
+assert.strictEqual(withFiles.files[3].file, "CalpicoFile_1")
+assert.strictEqual(withFiles.files[4].file, "")
 assert.notStrictEqual(withFiles.sig, "")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", items: [m("a", true)]})).items[0].sig, "")
 

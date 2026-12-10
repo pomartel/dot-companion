@@ -432,13 +432,14 @@ ListView {
             color: entry.ink
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
-            font.underline: piece.modelData.kind === "link" && pieceArea.containsMouse
+            font.underline: piece.modelData.kind !== "call" && pieceArea.containsMouse
           }
         }
 
         MouseArea {
           id: pieceArea
           readonly property bool opens: piece.pictured || piece.modelData.kind === "link"
+            || (piece.modelData.kind === "file" && !!piece.modelData.file)
           anchors.fill: parent
           enabled: opens
           hoverEnabled: opens
@@ -446,6 +447,7 @@ ListView {
           onClicked: {
             if (!root.service) return
             if (piece.modelData.kind === "link") root.service.openLink(piece.modelData.url)
+            else if (piece.modelData.kind === "file") root.service.openSent(piece.modelData.file)
             else root.service.openFile(piece.modelData.path)
           }
         }

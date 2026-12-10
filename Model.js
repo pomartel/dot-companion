@@ -50,7 +50,7 @@ function attachments(list, room) {
       files.push({kind: "image", id: String(file.id), name: name, path: path,
         w: Math.max(0, Math.round(Number(file.w)) || 0), h: Math.max(0, Math.round(Number(file.h)) || 0)})
     } else if (file.kind === "file") {
-      files.push({kind: "file", id: String(file.id), name: name})
+      files.push({kind: "file", id: String(file.id), name: name, file: ID.test(String(file.file || "")) ? String(file.file) : ""})
     } else if (file.kind === "link") {
       var url = String(file.url || "")
       if (!/^https?:\/\/[^\s"'<>]+$/.test(url)) continue

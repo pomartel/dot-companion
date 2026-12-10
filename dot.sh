@@ -12,6 +12,8 @@
 #                                   ones before the message BEFORE; without
 #                                   ROOM, also the Dot's name, its avatar and
 #                                   the frames that animate it
+#   dot.sh file ROOM FILE_ID        download a file sent in the conversation,
+#                                   to open it: prints where it was put
 #   dot.sh react ROOM MESSAGE EMOJI react to a message with one of the six
 #                                   reactions, in place of the one there was
 #   dot.sh unreact ROOM MESSAGE     take back the reaction to a message
@@ -334,7 +336,7 @@ if [[ ${1:-} == context ]]; then
   jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
   exit
 fi
-case ${1:-} in messages|check|send|send-receipt|upload|react|unreact) read_session || stop $? 'Cannot read the Codex session.' ;; esac
+case ${1:-} in messages|check|send|send-receipt|upload|file|react|unreact) read_session || stop $? 'Cannot read the Codex session.' ;; esac
 
 # In the background, after a read: a search that failed is tried again the
 # next day rather than the next week.
@@ -384,6 +386,7 @@ case ${1:-} in
           if .type == "file" then
             {kind: (if (.file.mime_type // "" | tostring | startswith("image/")) then "image" else "file" end),
               id: .attachment_id, name: (.file.name // "" | tostring | .[:120]),
+              file: (.file_id // .file.file_id // "" | tostring | select(test($id)) // ""),
               url: (.file.download_url // "" | tostring),
               w: (.file.image_metadata.width? // 0), h: (.file.image_metadata.height? // 0)}
           elif .type == "link" then
@@ -484,6 +487,33 @@ case ${1:-} in
     omarchy-shell pomartel.dot-companion sent </dev/null >/dev/null 2>&1 &
     printf '%s\n' 'Message sent to the Dot.'
     ;;
+  file)
+    room=${2:-} file_id=${3:-}
+    [[ $room =~ $id_pattern && $file_id =~ $id_pattern ]] || fail 'Give a conversation and a file.'
+    # The file's address changes: ChatGPT gives the current one, as it does
+    # chatgpt.com when a file is opened there.
+    info=$(request "$api/messaging/rooms/$room/files/$file_id") || stop $? 'The file could not be opened.'
+    IFS=$'\t' read -r url name < <(jq -r '[(.download_url // "" | tostring), (.name // "" | tostring)] | @tsv' <<<"$info") || true
+    [[ ${url:-} =~ ^https://([a-z0-9.-]+\.oaiusercontent\.com|chatgpt\.com/backend-api)/[^[:space:]]*$ ]] ||
+      fail 'The file could not be opened.'
+    # Its own name, so that it opens with what opens its kind, in a folder
+    # of its own.
+    name=$(printf '%s' "${name:-}" | tr -d '\000-\037\177/' | sed 's/^[. ]*//' | head -c 200)
+    [[ -n $name ]] || name=file
+    find "$cache/rooms/$room/downloads" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf -- {} + 2>/dev/null || true
+    dir=$cache/rooms/$room/downloads/$file_id
+    mkdir -p "$dir" || fail 'The file could not be opened.'
+    if [[ ! -s $dir/$name ]]; then
+      session=()
+      # Only ChatGPT itself is given the session.
+      if [[ $url == https://chatgpt.com/* ]]; then session=(--header @-); else headers=''; fi
+      curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 120 --max-filesize 52428800 \
+        "${session[@]}" --output "$dir/$name.$$" -- "$url" <<<"$headers" 2>/dev/null ||
+        { rm -f -- "$dir/$name.$$"; fail 'The file could not be downloaded.'; }
+      mv -f -- "$dir/$name.$$" "$dir/$name"
+    fi
+    printf '%s\n' "$dir/$name"
+    ;;
   react|unreact)
     room=${2:-} message_id=${3:-}
     [[ $room =~ $id_pattern && $message_id =~ $id_pattern ]] || fail 'Give a conversation and a message.'
@@ -497,7 +527,7 @@ case ${1:-} in
     fi
     ;;
   *)
-    printf '%s\n' "Usage: ${0##*/} send [--room ROOM] [--attach FILE_ID]... TEXT | send - | upload [--room ROOM] PATH | messages | react ROOM MESSAGE EMOJI | unreact ROOM MESSAGE | check" >&2
+    printf '%s\n' "Usage: ${0##*/} send [--room ROOM] [--attach FILE_ID]... TEXT | send - | upload [--room ROOM] PATH | file ROOM FILE_ID | messages | react ROOM MESSAGE EMOJI | unreact ROOM MESSAGE | check" >&2
     exit 2
     ;;
 esac

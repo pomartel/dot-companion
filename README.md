@@ -94,7 +94,9 @@ and click its **×** to take it back out. A message can carry up to 10 files of
 up to 50 MB each, with or without text. The arrow keys and Enter choose in
 the menu, Escape closes it.
 
-Click an image to open it in your image viewer. Click the Dot or its name to
+Click an image to open it in your image viewer, or a file to open it in the
+app your desktop uses for its kind; a file is fetched from ChatGPT the first
+time, as chatgpt.com does. Click the Dot or its name to
 open its menu. **Open in ChatGPT** shows the full conversation in the running
 ChatGPT desktop app, or in your browser.
 
@@ -187,7 +189,8 @@ it is found, or if it cannot be, the pet tilts toward the pointer instead.
 A file you add is sent to `chatgpt.com` at once, before you send the
 message, as the web app does; one you take back out stays there unsent.
 Screenshots are saved under `outgoing/` in the cache folder below, and
-deleted a day later.
+deleted a day later. Files you open are kept under `downloads/` there for
+30 days.
 
 The plugin keeps up to 600 messages in memory. Under
 `$XDG_CACHE_HOME/pomartel.dot-companion` (normally
@@ -221,7 +224,8 @@ From the plugin directory, run `./dot.sh check` to verify the real connection
 or `./dot.sh messages` to read the latest page as JSON. Both are read-only
 with respect to the conversation. `./dot.sh send "hello"` sends a real
 message, `./dot.sh upload FILE` puts a file in the conversation for
-`./dot.sh send --attach FILE_ID` to send, and `./dot.sh react ROOM MESSAGE 👍` or `./dot.sh unreact ROOM MESSAGE` changes a
+`./dot.sh send --attach FILE_ID` to send, `./dot.sh file ROOM FILE_ID`
+downloads a sent file and prints where, and `./dot.sh react ROOM MESSAGE 👍` or `./dot.sh unreact ROOM MESSAGE` changes a
 real reaction.
 
 ## License

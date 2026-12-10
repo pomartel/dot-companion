@@ -314,6 +314,31 @@ Item {
       Quickshell.execDetached(["xdg-open", String(path)])
   }
 
+  // A file sent in the conversation, fetched from ChatGPT as chatgpt.com does
+  // when it is opened there, then opened in whatever opens its kind. A second
+  // click while it comes waits for it.
+  property var fetchingFiles: ({})
+  function openSent(fileId) {
+    fileId = String(fileId || "")
+    if (!room || !Model.ID.test(fileId) || fetchingFiles[fileId]) return
+    var fetching = Object.assign({}, fetchingFiles)
+    fetching[fileId] = true
+    fetchingFiles = fetching
+    fileJob.createObject(root, {fileId: fileId, room: room, command: [script, "file", room, fileId]}).running = true
+  }
+
+  function fetchedFile(fileId, forRoom, code, output, error) {
+    var fetching = Object.assign({}, fetchingFiles)
+    delete fetching[fileId]
+    fetchingFiles = fetching
+    var path = String(output).trim()
+    var directory = cacheDir + "/rooms/" + forRoom + "/downloads/" + fileId + "/"
+    if (code === 0 && path.startsWith(directory) && path.indexOf("/", directory.length) < 0 && path.length > directory.length)
+      Quickshell.execDetached(["xdg-open", path])
+    else
+      attachmentFailed(code === 5 ? "offline" : problem(code || 1, error))
+  }
+
   // Opens the Dot's conversation: in the ChatGPT desktop app when it is
   // running, which takes it as a codex://dots link; in the browser otherwise.
   function openDot() {
@@ -681,6 +706,22 @@ Item {
       onExited: function(code) {
         root.uploaded(key, generation, code, uploadOutput.text, uploadError.text)
         job.destroy()
+      }
+    }
+  }
+
+  Component {
+    id: fileJob
+    Process {
+      id: fetcher
+      property string fileId: ""
+      property string room: ""
+      environment: ({DOT_COMPANION_ACCOUNT: root.account})
+      stdout: StdioCollector { id: fileOutput }
+      stderr: StdioCollector { id: fileError }
+      onExited: function(code) {
+        root.fetchedFile(fileId, room, code, fileOutput.text, fileError.text)
+        fetcher.destroy()
       }
     }
   }

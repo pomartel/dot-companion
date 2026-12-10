@@ -63,13 +63,16 @@ case $url in
     {"id":"m4","account_user_id":"me","created_at":"2026-01-01T00:00:04Z","content":{"text":"  "}},
     {"id":"m5","account_user_id":"dot1","created_at":"2026-01-01T00:00:05Z","content":{"text":"","attachments":[
       {"attachment_id":"att1","type":"file","file":{"name":"a.png","mime_type":"image/png","download_url":"https://chatgpt.com/backend-api/estuary/x","image_metadata":{"width":4,"height":2}}},
-      {"attachment_id":"att2","type":"file","file":{"name":"a.pdf","mime_type":"application/pdf","download_url":"https://chatgpt.com/backend-api/estuary/y"}},
+      {"attachment_id":"att2","type":"file","file_id":"CalpicoFile_a","file":{"name":"a.pdf","mime_type":"application/pdf","download_url":"https://chatgpt.com/backend-api/estuary/y"}},
       {"attachment_id":"att3","type":"link","url":"https://a.test/","title":"A"},
       {"attachment_id":"att4","type":"call","duration_ms":93040},
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
   */messages) tee "$POSTED" </dev/fd/3 >/dev/null; body=$(jq -c '{request_id, id: "sent1"}' "$POSTED")
     if [[ ${LOST:-} ]]; then body='{}'; fi ;;
+  # Where a sent file is now, as chatgpt.com asks when it opens one.
+  */files/CalpicoFile_a) body='{"download_url":"https://files.oaiusercontent.com/f/raw?sig=x","name":"../.My\u0007 notes","mime_type":"text/plain"}' ;;
+  */files/CalpicoFile_evil) body='{"download_url":"https://evil.test/raw","name":"x"}' ;;
   */files) body='{"id":"CalpicoFile_abc","file_id":"CalpicoFile_abc","status":"UPLOADED"}' ;;
   */reactions)
     if [[ $method == POST ]]; then printf '%s %s\n' "$method" "$(cat /dev/fd/3)"; else echo "$method"; fi >>"$REACTED"
@@ -137,7 +140,7 @@ check "messages" 0 "$rc"
 check "raw page bounds include filtered messages" '{"oldest":"2026-01-01T00:00:01Z","full":false,"deleted":["m3"]}' "$(jq -c .window <<<"$out")"
 check "messages reply" '{"room":"room1","member":"dot1","name":"Dac","ids":"m1,m2,m5","dot":[false,true,true]}' \
   "$(jq -c '{room, member, name, ids: ([.items[].id] | join(",")), dot: [.items[].dot]}' <<<"$out")"
-check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"w\":4,\"h\":2,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att5\"}]" \
+check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"file\":\"\",\"w\":4,\"h\":2,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"file\":\"CalpicoFile_a\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"file\":\"\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att5\"}]" \
   "$(jq -c '.items[2].files' <<<"$out")"
 check "an image in the text comes as one sent" "\"hello\" [{\"kind\":\"image\",\"id\":\"m2~md0\",\"name\":\"A bear\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/m2~md0\"}]" \
   "$(jq -c '.items[1] | (.text | rtrimstr("\n\n")), .files' <<<"$out" | paste -sd' ')"
@@ -221,6 +224,18 @@ LOST=yes run send-receipt --room room1 --attach CalpicoFile_abc hello
 check "a send whose answer was lost is found in the conversation" '0 {"id":"found1","room":"room1"} 2' "$rc $out $(requests)"
 LOST=no run send-receipt --room room1 hello
 check "a send not found in the conversation" "1 4" "$rc $(requests)"
+run file room1 CalpicoFile_a
+saved="$work/cache/pomartel.dot-companion/rooms/room1/downloads/CalpicoFile_a/My notes"
+check "a sent file is downloaded under its own name" "0 $saved" "$rc $out"
+check "a sent file is asked where it is, then fetched" 2 "$(requests)"
+check "the session goes to ChatGPT only" "t|" "$(cut -d' ' -f2- "$LOG" | paste -sd'|')"
+check "a sent file is kept" image/png "$(file --brief --mime-type "$saved")"
+run file room1 CalpicoFile_a
+check "a file already here is not fetched again" "0 1" "$rc $(requests)"
+run file room1 CalpicoFile_evil
+check "a file from elsewhere is not fetched" "1 1" "$rc $(requests)"
+run file room1 '../x'
+check "a bad file id is not asked for" "1 0" "$rc $(requests)"
 run send --room room1 --attach 'bad id' hello
 check "a bad file id" "1 0" "$rc $(requests)"
 
