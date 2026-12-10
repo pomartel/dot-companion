@@ -71,18 +71,6 @@ ColumnLayout {
   }
   RowLayout {
     Layout.fillWidth: true
-    Name { text: root.strings.t("settingsLanguage") }
-    UI.Dropdown {
-      Layout.preferredWidth: root.controlWidth
-      showLabel: false
-      value: String(root.widget.setting("language", "") || "")
-      options: [{value: "", label: root.strings.t("settingsLanguageAuto")},
-        {value: "en", label: "English"}, {value: "fr", label: "Français"}]
-      onChanged: function(value) { root.widget.save({language: value || null}) }
-    }
-  }
-  RowLayout {
-    Layout.fillWidth: true
     Name { text: root.strings.t("settingsBarIcon") }
     UI.Dropdown {
       Layout.preferredWidth: root.controlWidth

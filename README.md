@@ -104,7 +104,7 @@ for eight seconds when the Dot sends a new message.
 | `replyIn` | `"plugin"` | Where it shows: `"plugin"` opens the panel, `"system"` sends a desktop notification |
 | `replyTimeout` | `8` | Seconds before automatic dismissal. Choose 1–600 for the panel or 8–30 for a notification. Choose `0` to keep either open until dismissed. |
 | `barIcon` | Cloud | Choose `"pet"` to show a Codex pet avatar on the bar when available. |
-| `language` | Automatic | Follow Omarchy or choose English (`"en"`) or French (`"fr"`). |
+| `language` | Automatic | Follow Omarchy or choose English (`"en"`) or French (`"fr"`). Only in `shell.json`, not in the panel’s settings. |
 | `panelWidth` | `380` | The panel's width, from 360 to 1000 |
 | `panelHeight` | `560` | The most the panel grows to before the conversation scrolls, from 280 to 1200 |
 
