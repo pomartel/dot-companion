@@ -795,17 +795,6 @@ BarWidget {
         lookAt: looking ? pet.mapFromItem(column, cardHover.point.position.x, cardHover.point.position.y) : Qt.point(0, 0)
         transform: Give { target: pet }
       }
-      // The Dot, like its name, opens the menu.
-      MouseArea {
-        id: figureArea
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
-        width: pet.shown ? pet.width : avatar.width
-        height: header.figure
-        enabled: header.figure > 0
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.menuOpen = !root.menuOpen
-      }
       // The name, in a rounded frame under the Dot, opens it in ChatGPT.
       Rectangle {
         id: badge
@@ -922,6 +911,7 @@ BarWidget {
       }
       // The Dot itself opens the same menu.
       MouseArea {
+        id: figureArea
         x: Math.round((parent.width - width) / 2)
         y: 0
         width: pet.shown ? pet.width : avatar.width
