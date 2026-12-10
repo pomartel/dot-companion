@@ -5,7 +5,6 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import QtQuick.Shapes
-import QtQuick.Effects
 import "Markup.js" as Markup
 import "Model.js" as Model
 
@@ -441,32 +440,14 @@ ListView {
     }
   }
 
-  // A reaction as ChatGPT draws it, in one color.
-  component Glyph: Item {
-    id: glyph
+  // A reaction as ChatGPT draws it on a message: white, fading to the right.
+  component Glyph: Image {
     property string emoji: ""
-    property color color: Commons.Color.popups.text
-    Image {
-      id: glyphImage
-      anchors.fill: parent
-      source: Model.GLYPHS[glyph.emoji] ? root.glyphs + Model.GLYPHS[glyph.emoji] + ".png" : ""
-      sourceSize.width: 64
-      sourceSize.height: 64
-      smooth: true
-      visible: false
-      layer.enabled: true
-    }
-    Rectangle {
-      anchors.fill: parent
-      color: glyph.color
-      layer.enabled: true
-      layer.effect: MultiEffect {
-        maskEnabled: true
-        maskSource: glyphImage
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1
-      }
-    }
+    source: Model.GLYPHS[emoji] ? root.glyphs + Model.GLYPHS[emoji] + ".png" : ""
+    sourceSize.width: 64
+    sourceSize.height: 64
+    smooth: true
+    mipmap: true
   }
 
   // On a message: its reactions in badges over its top corner, the Dot's
@@ -509,10 +490,9 @@ ListView {
           border.color: Commons.Color.popups.background
           Glyph {
             anchors.centerIn: parent
-            width: Math.round(parent.width * 0.55)
+            width: Math.round(parent.width * 0.5)
             height: width
             emoji: badge.modelData.emoji
-            color: badge.modelData.mine ? Commons.Color.popups.background : Commons.Color.popups.text
           }
           MouseArea {
             anchors.fill: parent
