@@ -32,33 +32,46 @@ Canvas {
   onImageLoaded: requestPaint()
   onAreaChanged: requestPaint()
   onRatioChanged: requestPaint()
+  // A canvas that is not shown does not paint: it measures once it is.
+  onVisibleChanged: if (visible && !measured) requestPaint()
 
   onPaint: function() {
     var url = measuring
     if (String(url) === "" || !isImageLoaded(url)) return
     var ctx = getContext("2d")
+    // How the canvas keeps its pixels depends on the screen's scale and on
+    // the renderer: a full rectangle drawn first shows where the copy lands
+    // among the pixels getImageData reads.
+    var w = Math.ceil(width * ratio) + 2, h = Math.ceil(height * ratio) + 2
+    function extent() {
+      var data = ctx.getImageData(0, 0, w, h).data
+      var top = h, bottom = -1, left = w, right = -1
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] < 128) continue
+          if (y < top) top = y
+          bottom = y
+          if (x < left) left = x
+          if (x > right) right = x
+        }
+      }
+      return bottom < 0 ? null : Qt.rect(left, top, right + 1 - left, bottom + 1 - top)
+    }
     ctx.reset()
     ctx.clearRect(0, 0, width, height)
-    // The canvas holds a pixel per device pixel, and getImageData reads them
-    // as they are, whatever the screen's scale.
-    var w = across, h = down
+    ctx.fillStyle = "black"
+    ctx.fillRect(0, 0, width, height)
+    var frame = extent()
+    ctx.clearRect(0, 0, width, height)
     if (area.width > 0)
-      ctx.drawImage(url, area.x, area.y, area.width, area.height, 0, 0, w / ratio, h / ratio)
+      ctx.drawImage(url, area.x, area.y, area.width, area.height, 0, 0, width, height)
     else
-      ctx.drawImage(url, 0, 0, w / ratio, h / ratio)
-    var data = ctx.getImageData(0, 0, w, h).data
-    var top = h, bottom = -1, left = w, right = -1
-    for (var y = 0; y < h; y++) {
-      for (var x = 0; x < w; x++) {
-        if (data[(y * w + x) * 4 + 3] < 128) continue
-        if (y < top) top = y
-        bottom = y
-        if (x < left) left = x
-        if (x > right) right = x
-      }
-    }
-    bounds = bottom < 0 ? Qt.rect(0, 0, 1, 1)
-      : Qt.rect(left / w, top / h, (right + 1 - left) / w, (bottom + 1 - top) / h)
+      ctx.drawImage(url, 0, 0, width, height)
+    var drawn = extent()
+    ctx.clearRect(0, 0, width, height)
+    bounds = !frame || !drawn ? Qt.rect(0, 0, 1, 1)
+      : Qt.rect((drawn.x - frame.x) / frame.width, (drawn.y - frame.y) / frame.height,
+        drawn.width / frame.width, drawn.height / frame.height)
     measured = true
   }
 }
