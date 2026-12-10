@@ -771,6 +771,9 @@ BarWidget {
         source: root.service ? root.service.pet : ""
         playing: root.panelOpen
         mood: root.mood
+        // It leans toward the pointer anywhere on the card.
+        looking: root.panelOpen && cardHover.hovered
+        lookAt: looking ? pet.mapFromItem(column, cardHover.point.position.x, cardHover.point.position.y) : Qt.point(0, 0)
       }
       // The name, in a rounded frame under the Dot, opens it in ChatGPT.
       Rectangle {

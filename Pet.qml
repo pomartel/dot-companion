@@ -16,6 +16,23 @@ Item {
   property bool playing: true
   // What it is doing for a moment, or "".
   property string act: ""
+  // A point it leans toward, in its own coordinates, while `looking`: the
+  // sheet has no frames that look aside, so the whole pet tilts a little.
+  property bool looking: false
+  property point lookAt: Qt.point(0, 0)
+  // Within lookRange of its centre it leans, the more the further aside the
+  // point is; beyond, less and less, until twice as far.
+  readonly property real lookRange: width * 4
+  readonly property real lookFade: {
+    if (!looking) return 0
+    var dx = lookAt.x - width / 2, dy = lookAt.y - height / 2
+    var distance = Math.sqrt(dx * dx + dy * dy)
+    return Math.max(0, Math.min(1, 2 - distance / lookRange))
+  }
+  property real leanX: lookFade * Math.max(-1, Math.min(1, (lookAt.x - width / 2) / (width * 2)))
+  property real leanY: lookFade * Math.max(-1, Math.min(1, (lookAt.y - height / 2) / (height * 2)))
+  Behavior on leanX { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
+  Behavior on leanY { NumberAnimation { duration: Style.duration(180); easing.type: Easing.OutCubic } }
 
   readonly property int frameWidth: 192
   readonly property int frameHeight: 208
@@ -71,5 +88,10 @@ Item {
     smooth: true
     loops: AnimatedSprite.Infinite
     running: root.playing && root.visible && Style.duration(100) > 0
+    // It turns on its feet, low in the frame, and shifts a few pixels.
+    transform: [
+      Rotation { origin.x: sprite.width / 2; origin.y: sprite.height * 0.9; angle: root.leanX * 7 },
+      Translate { x: root.leanX * sprite.width * 0.04; y: root.leanY * sprite.height * 0.03 }
+    ]
   }
 }
