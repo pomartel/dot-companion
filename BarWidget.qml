@@ -385,7 +385,9 @@ BarWidget {
       height: Style.bar.iconCanvas
       scale: button.pressScale
       color: root.listening || root.delivering ? Commons.Color.accent : button.foreground
+      // Its eyes stay open while it waits for a reply to a message sent from here.
       awake: button.tooltipHovered || root.listening || root.panelOpen || sentWink.running
+        || (root.service !== null && root.service.awaitingReply)
       // Still, lit, with animations turned off.
       SequentialAnimation on opacity {
         running: root.delivering && Style.duration(450) > 0
