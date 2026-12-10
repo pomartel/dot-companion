@@ -165,6 +165,12 @@ ShellRoot {
             {id:service.lastId, dot:false, at:at, text:"before"}, {id:"mine", dot:false, at:at, text:"from here"},
             {id:"phone", dot:false, at:at, text:"from the phone"}, {id:"answer", dot:true, at:at, text:"answer"}]}))
           check(!service.awaitingReply && !service.watching && !widget.panelOpen, "Kept waiting after a message sent elsewhere")
+          // A reply opens the panel without a blinking cursor in the box.
+          widget.showReply("answer", true)
+          field.cursorVisible = true
+          check(widget.quiet && widget.panelOpen && !field.cursorVisible, "Cursor shown in a panel opened by a reply")
+          widget.engage()
+          check(field.cursorVisible === field.activeFocus, "Cursor hidden once the panel was clicked")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break

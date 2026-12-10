@@ -658,6 +658,14 @@ BarWidget {
             background: null
             onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
             onPressed: root.engage()
+            // Opened by a reply, the panel leaves the keyboard where it was:
+            // the box has the focus within the panel, but shows no cursor
+            // until it is clicked.
+            onCursorVisibleChanged: if (root.quiet && cursorVisible) cursorVisible = false
+            Connections {
+              target: root
+              function onQuietChanged() { field.cursorVisible = !root.quiet && field.activeFocus }
+            }
             Keys.onPressed: function(event) {
               if (root.isSettingsKey(event)) {
                 root.engage()
