@@ -43,6 +43,11 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   readonly property var service: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
+  // Omarchy's Do Not Disturb: the panel does not open by itself while it is on.
+  // System notifications need no check, the shell holds them back itself.
+  readonly property var notificationService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
+    ? bar.shell.firstPartyServiceFor("omarchy.notifications") : null
+  readonly property bool doNotDisturb: notificationService ? notificationService.doNotDisturb === true : false
   readonly property var messages: service ? service.messages : []
   readonly property string dotName: service && service.name ? service.name : strings.t("title")
   property bool panelOpen: false
@@ -269,6 +274,7 @@ BarWidget {
       if (service) service.notify(text, replyTimeout <= 0 ? 0 : Math.max(8, Math.min(30, replyTimeout)))
       return
     }
+    if (doNotDisturb) return
     quiet = true
     panelOpen = true
   }

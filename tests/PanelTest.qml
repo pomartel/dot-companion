@@ -23,8 +23,13 @@ ShellRoot {
     anchors { top: true; left: true; right: true }
     implicitHeight: 32
     Item {
+      id: mockBar
       anchors.fill: parent
-      property var shell: QtObject { function serviceFor(id) { return service } }
+      property var shell: QtObject {
+        function serviceFor(id) { return service }
+        function firstPartyServiceFor(id) { return id === "omarchy.notifications" ? mockBar.quietService : null }
+      }
+      property QtObject quietService: QtObject { property bool doNotDisturb: false }
       property string position: "top"
       property int barSize: 32
       property bool vertical: false
@@ -237,6 +242,11 @@ ShellRoot {
             {id:service.lastId, dot:false, at:at, text:"before"}, {id:"mine", dot:false, at:at, text:"from here"},
             {id:"phone", dot:false, at:at, text:"from the phone"}, {id:"answer", dot:true, at:at, text:"answer"}]}))
           check(!service.awaitingReply && !service.watching && !widget.panelOpen, "Kept waiting after a message sent elsewhere")
+          // Do Not Disturb keeps the panel from opening by itself.
+          widget.bar.quietService.doNotDisturb = true
+          widget.showReply("answer", true)
+          check(!widget.panelOpen, "A reply opened the panel under Do Not Disturb")
+          widget.bar.quietService.doNotDisturb = false
           // A reply opens the panel without a blinking cursor in the box.
           widget.showReply("answer", true)
           field.cursorVisible = true
