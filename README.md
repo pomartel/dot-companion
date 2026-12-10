@@ -7,7 +7,7 @@ reply from the Omarchy bar.
 - See when the Dot is paused, and three dots while it prepares a reply. If its
   avatar is a Codex pet, it waves when the panel opens and animates while
   listening, waiting for a reply or celebrating. Once the pointer has been
-  over it, it follows it with its eyes across the panel until you type, as it
+  over it, it follows it with its eyes across the panel until you send a message, as it
   does on chatgpt.com.
 - Get notified of the Dot’s replies, of every new message or of nothing, in the
   panel or as a desktop notification.

@@ -171,7 +171,13 @@ ShellRoot {
           check(widget.quiet && widget.panelOpen && !field.cursorVisible, "Cursor shown in a panel opened by a reply")
           widget.engage()
           check(field.cursorVisible === field.activeFocus, "Cursor hidden once the panel was clicked")
-          // The pet stops following the pointer once the panel closes.
+          // The pet stops following the pointer once a message is sent, or
+          // the panel closes.
+          widget.openPanel()
+          widget.petWatching = true
+          field.text = "watched"
+          widget.send()
+          check(!widget.petWatching, "The pet still watched the pointer after a send")
           widget.petWatching = true
           widget.close()
           check(!widget.petWatching, "The pet still watched the pointer after the panel closed")
