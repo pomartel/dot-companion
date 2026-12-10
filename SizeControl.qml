@@ -18,6 +18,23 @@ C.SpinBox {
     bottomPadding: 0
     font.family: Qt.application.font.family
     font.pixelSize: Style.font.bodySmall
+    // Words shown for 0 instead of the number, when it means something else.
+    property string zeroText: ""
+    // Written the language's way, as SpinBox does unless told otherwise.
+    textFromValue: function(value, locale) {
+        return value === 0 && zeroText !== "" ? zeroText : Number(value).toLocaleString(locale, "f", 0)
+    }
+    valueFromText: function(text, locale) {
+        if (zeroText !== "" && text.trim().toLowerCase() === zeroText.toLowerCase()) return 0
+        var number = NaN
+        try { number = Number.fromLocaleString(locale, text) } catch (_) {}
+        return isNaN(number) ? value : Math.round(number)
+    }
+    // Digits and their separators, or those words.
+    validator: RegularExpressionValidator {
+        regularExpression: new RegExp("^([\\d\\s.,\u00a0\u202f]{0,8}"
+            + (root.zeroText ? "|" + root.zeroText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "") + ")$", "i")
+    }
 
     contentItem: TextInput {
         text: root.displayText
@@ -29,7 +46,7 @@ C.SpinBox {
         verticalAlignment: Qt.AlignVCenter
         readOnly: !root.editable
         validator: root.validator
-        inputMethodHints: Qt.ImhDigitsOnly
+        inputMethodHints: root.zeroText ? Qt.ImhNone : Qt.ImhDigitsOnly
     }
     background: Rectangle {
         color: "transparent"

@@ -32,6 +32,7 @@
   "settingsReplyPanel": "Panel",
   "settingsReplySystem": "System notification",
   "settingsReplyTimeout": "Show for (seconds)",
+  "settingsReplyUntilClosed": "Until closed",
   "settingsLanguageAuto": "Automatic",
   "stampToday": "Today at %1",
   "stampYesterday": "Yesterday at %1",

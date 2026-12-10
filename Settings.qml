@@ -137,6 +137,8 @@ ColumnLayout {
       Layout.preferredWidth: root.controlWidth
       value: notifying ? root.notificationSeconds(root.widget.replyTimeout) : root.widget.replyTimeout
       from: 0; to: notifying ? 30 : 600; stepSize: 1
+      // 0 keeps it until it is closed.
+      zeroText: root.strings.t("settingsReplyUntilClosed")
       onValueModified: {
         // From 0 up goes to 8, and from 8 down to 0.
         if (notifying && value > 0 && value < 8) value = root.widget.replyTimeout >= 8 ? 0 : 8
