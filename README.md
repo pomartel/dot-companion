@@ -29,6 +29,22 @@ interface the ChatGPT web app uses, which can change without notice.
 omarchy plugin add https://github.com/pomartel/dot-companion.git --enable
 ```
 
+## Remove
+
+```sh
+omarchy plugin remove pomartel.dot-companion
+```
+
+This disables the plugin and deletes its folder. Then
+remove any bindings you added for it in `~/.config/hypr/bindings.lua`, and
+its cached conversation and images:
+
+```sh
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/pomartel.dot-companion"
+```
+
+The Codex sign-in and your conversation on chatgpt.com are left as they are.
+
 ## Signing in
 
 The plugin has no sign-in of its own: it borrows the ChatGPT session Codex
