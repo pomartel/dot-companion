@@ -1285,16 +1285,6 @@ BarWidget {
         x: Style.space(6)
         y: Style.space(6)
         width: parent.width - x * 2
-        Text {
-          leftPadding: Style.space(8)
-          topPadding: Style.space(3)
-          bottomPadding: Style.space(3)
-          textFormat: Text.PlainText
-          text: strings.t("add")
-          color: root.faint
-          font.family: Qt.application.font.family
-          font.pixelSize: Style.font.bodySmall
-        }
         Repeater {
           model: [{icon: root.icons.paperclip, label: strings.t("addFiles")},
             {icon: root.icons.camera, label: strings.t("screenshot")}]
