@@ -373,19 +373,29 @@ ListView {
         required property var modelData
         required property int index
         readonly property bool pictured: modelData.kind === "image" && picture.status !== Image.Error
-        // An image keeps its shape, within the bubbles' width and a height.
-        readonly property real shape: modelData.w > 0 && modelData.h > 0 ? modelData.h / modelData.w
-          : picture.implicitWidth > 0 ? picture.implicitHeight / picture.implicitWidth : 1
-        readonly property real pictureWidth: Math.min(Style.space(220), entry.room, Style.space(260) / shape)
+        // An image the Dot wrote in its text, rather than a file sent.
+        readonly property bool written: /~md\d+$/.test(String(modelData.id))
+        // Its own size, from ChatGPT or once read; nothing yet before.
+        readonly property real naturalWidth: modelData.w > 0 ? modelData.w : picture.implicitWidth
+        readonly property real naturalHeight: modelData.w > 0 && modelData.h > 0 ? modelData.h : picture.implicitHeight
+        // As chatgpt.com shows it: its own size, never larger, at most 200
+        // high and as wide as the message allows (200 for one in the text).
+        readonly property real fit: naturalWidth > 0 && naturalHeight > 0
+          ? Math.min(1, Math.min(entry.room, Style.space(written ? 200 : 480)) / Style.space(naturalWidth),
+            Style.space(200) / Style.space(naturalHeight)) : 0
+        readonly property real pictureWidth: fit > 0 ? Math.round(Style.space(naturalWidth) * fit) : Style.space(120)
+        readonly property real pictureHeight: fit > 0 ? Math.round(Style.space(naturalHeight) * fit) : Style.space(120)
         anchors.right: entry.dot ? undefined : parent.right
         width: pictured ? pictureWidth : chip.width
-        height: pictured ? Math.round(pictureWidth * shape) : chip.height
+        height: pictured ? pictureHeight : chip.height
 
         ClippingRectangle {
           anchors.fill: parent
           visible: piece.pictured
-          radius: Style.space(14)
+          radius: Style.space(piece.written ? 6 : 8)
           color: root.dotFill
+          border.width: 1
+          border.color: Util.alpha(Commons.Color.popups.text, 0.12)
           Image {
             id: picture
             anchors.fill: parent
@@ -393,7 +403,9 @@ ListView {
             // added, whatever their names hold.
             source: piece.modelData.kind === "image"
               ? "file://" + String(piece.modelData.path).split("/").map(encodeURIComponent).join("/") : ""
-            sourceSize.width: Math.ceil(piece.pictureWidth * 2)
+            // Large ones are read smaller; their size is still known well
+            // enough to fit them, as they show at most 200 high.
+            sourceSize.height: Style.space(400)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
           }
