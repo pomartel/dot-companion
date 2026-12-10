@@ -194,10 +194,12 @@ Item {
       + 'exec xdg-terminal-exec -e codex login'])
   }
 
-  // A desktop notification of what the Dot said, as plain text, that stays
-  // `seconds`: for good at 0.
+  // A desktop notification of what the Dot said, that stays `seconds`: for
+  // good at 0. Its Markdown is drawn as in the panel, in the few tags the
+  // shell's notifications take (bold, italics, strikethrough, links, line
+  // breaks); every other character is escaped.
   function notify(text, seconds) {
-    var body = String(text || "").trim().slice(0, 300).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    var body = Markup.render(String(text || "").trim().slice(0, 300))
     var ms = Math.max(0, Math.round(seconds)) * 1000
     // The shell's notifications take 0 as their usual few seconds: one meant
     // to stay is marked sticky.
