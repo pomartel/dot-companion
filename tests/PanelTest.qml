@@ -157,6 +157,14 @@ ShellRoot {
           widget.settings = {notifications:"replies"}
           widget.showReply("unprompted", false)
           check(!widget.panelOpen && !service.alwaysWatching, "A message the Dot sent by itself showed with Replies")
+          // A message from the phone before the reply ends the wait.
+          service.sent()
+          service.remember("mine")
+          var at = "2026-01-01T00:00:00Z"
+          service.apply(0, JSON.stringify({room:"B", member:"dot", window:{full:false, oldest:""}, items:[
+            {id:service.lastId, dot:false, at:at, text:"before"}, {id:"mine", dot:false, at:at, text:"from here"},
+            {id:"phone", dot:false, at:at, text:"from the phone"}, {id:"answer", dot:true, at:at, text:"answer"}]}))
+          check(!service.awaitingReply && !service.watching && !widget.panelOpen, "Kept waiting after a message sent elsewhere")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break

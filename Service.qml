@@ -93,6 +93,23 @@ Item {
   // Messages on their way: shown at once, faded, until the conversation read
   // again holds them.
   property var pending: []
+  // The last messages sent from here, by id: any other of the user's is
+  // written elsewhere.
+  property var sentIds: []
+  function remember(id) { if (sentIds.indexOf(id) < 0) sentIds = sentIds.slice(-19).concat([id]) }
+
+  // Whether the user wrote elsewhere, the web or a phone, after the message
+  // `after` and before the Dot said anything.
+  function wroteElsewhere(items, after) {
+    var i = items.length - 1
+    while (i >= 0 && items[i].id !== after) i--
+    if (i < 0) return false
+    for (i++; i < items.length; i++) {
+      if (items[i].dot) return false
+      if (sentIds.indexOf(items[i].id) < 0) return true
+    }
+    return false
+  }
   property int pendingSeed: 0
 
   // Sends `text` to the Dot. `done` gets "" or what went wrong.
@@ -248,6 +265,7 @@ Item {
     var prompted = watching || awaitingReply
     var count = prompted ? Model.fresh(data.items, lastId, true)
       : alwaysWatching ? Model.fresh(data.items, lastId, false) : 0
+    var previous = lastId
     lastId = data.items.length ? data.items[data.items.length - 1].id : ""
     // An unchanged conversation is left alone, and so is what draws it.
     // What was kept from last time gives way to what is read now, so nothing
@@ -274,6 +292,7 @@ Item {
         })
         if (!match) return true
         m.serverId = match.id
+        root.remember(match.id)
         claimed.add(match.id)
         return false
       })
@@ -282,6 +301,15 @@ Item {
     if (changed) messages = pending.length ? merged.concat(pending) : merged
     if (changed || data.presence || !loaded) keep()
     loaded = true
+    // Set to replies, a message written elsewhere before the Dot answers ends
+    // the wait: what the Dot says next answers that one. A message still on
+    // its way, not yet named, could be taken for it.
+    if (awaitingReply && !alwaysWatching && !pending.some(function(m) { return !m.serverId })
+        && wroteElsewhere(data.items, previous)) {
+      awaitingReply = false
+      patience.stop()
+      return
+    }
     if (count <= 0) return
     var shown = widgets.some(function(w) { return w.panelOpen })
     var widget = focusedWidget()
@@ -312,6 +340,7 @@ Item {
     pet = ""
     messages = []
     pending = []
+    sentIds = []
     loaded = false
     restored = false
     reachedStart = false
@@ -454,7 +483,7 @@ Item {
         return
       }
       if (code === 5) root.wentOffline()
-      if (code === 0) sentItem.serverId = ack.id
+      if (code === 0) { sentItem.serverId = ack.id; root.remember(ack.id) }
       if (code !== 0 || root.messages.some(function(m) { return m.id === sentItem.serverId })) {
         root.pending = root.pending.filter(function(m) { return m.id !== sentItem.id })
         root.messages = root.messages.filter(function(m) { return m.id !== sentItem.id })
