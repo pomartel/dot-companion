@@ -614,6 +614,7 @@ BarWidget {
           messages: root.messages
           // Opened by a reply, the panel fits it, until it is clicked.
           replyOnly: root.quiet
+          notice: root.signedOut ? "" : root.problem
           service: root.service
           strings: strings
         }
@@ -733,16 +734,15 @@ BarWidget {
         }
       }
 
-      Text {
+      // Without a conversation to show it over, what went wrong shows under
+      // the message box, in the same frame.
+      Notice {
         id: note
-        visible: root.problem !== "" && !root.signedOut
-        width: parent.width
-        wrapMode: Text.Wrap
-        textFormat: Text.PlainText
+        visible: root.problem !== "" && !root.signedOut && !conversation.visible
+        x: (parent.width - width) / 2
+        maxWidth: parent.width
+        urgent: true
         text: root.problem
-        color: Commons.Color.urgent
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
       }
     }
 
@@ -842,8 +842,9 @@ BarWidget {
             font.pixelSize: Style.font.body
             font.bold: true
           }
+          // On the name's line, whatever its smaller size.
           Text {
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.baseline: title.baseline
             visible: text !== ""
             textFormat: Text.PlainText
             text: root.presence
