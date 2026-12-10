@@ -302,7 +302,8 @@ BarWidget {
 
   function send() {
     var text = field.text
-    if (!service || phase !== "" || !/\S/.test(text)) return
+    // Offline, the message stays in the box until the network is back.
+    if (!service || service.offline || phase !== "" || !/\S/.test(text)) return
     problem = ""
     phase = "sending"
     petWatching = false
@@ -699,7 +700,9 @@ BarWidget {
           Rectangle {
             id: sendButton
             // During a dictation it ends it and sends what was said.
-            readonly property bool ready: root.phase === "recording" || (root.phase === "" && /\S/.test(field.text))
+            // Offline, it stays off otherwise.
+            readonly property bool ready: root.phase === "recording"
+              || (root.phase === "" && /\S/.test(field.text) && !(root.service && root.service.offline))
             anchors.right: parent.right
             anchors.rightMargin: Style.space(5)
             anchors.bottom: parent.bottom

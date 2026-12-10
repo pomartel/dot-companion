@@ -257,28 +257,49 @@ ListView {
     }
   }
 
-  // Older messages are on their way.
+  // Older messages are on their way: a spinner as chatgpt.com draws one,
+  // below the time over the first message, so as not to hide it.
   Rectangle {
+    id: spinner
+    readonly property bool loading: root.service !== null && root.service.loadingOlder
     anchors.horizontalCenter: parent.horizontalCenter
-    y: root.topInset + Style.space(4)
+    y: root.topInset + Style.space(30)
     z: 2
-    visible: opacity > 0
-    opacity: root.service && root.service.loadingOlder ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
-    width: loadingLabel.implicitWidth + Style.space(12) * 2
-    height: loadingLabel.implicitHeight + Style.space(5) * 2
-    radius: height / 2
+    width: Style.space(28)
+    height: width
+    radius: width / 2
     color: Commons.Color.popups.background
-    border.width: 1
-    border.color: root.dotFill
-    Text {
-      id: loadingLabel
+    visible: opacity > 0
+    opacity: loading ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
+    Accessible.role: Accessible.Animation
+    Accessible.name: root.strings ? root.strings.t("loadingOlder") : ""
+
+    Shape {
       anchors.centerIn: parent
-      textFormat: Text.PlainText
-      text: root.strings ? root.strings.t("loadingOlder") : ""
-      color: Commons.Color.muted
-      font.family: root.textFamily
-      font.pixelSize: Style.font.caption
+      width: Style.space(18)
+      height: width
+      preferredRendererType: Shape.CurveRenderer
+      RotationAnimator on rotation {
+        running: spinner.visible
+        from: 0; to: 360
+        duration: 800
+        loops: Animation.Infinite
+      }
+      // A faint ring, and a quarter of it darker, turning.
+      ShapePath {
+        strokeColor: Util.alpha(Commons.Color.muted, 0.25)
+        strokeWidth: Style.space(2)
+        fillColor: "transparent"
+        PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: 0; sweepAngle: 360 }
+      }
+      ShapePath {
+        strokeColor: Commons.Color.muted
+        strokeWidth: Style.space(2)
+        fillColor: "transparent"
+        capStyle: ShapePath.RoundCap
+        PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: -90; sweepAngle: 90 }
+      }
     }
   }
 

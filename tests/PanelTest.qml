@@ -155,6 +155,10 @@ ShellRoot {
           check(service.offline && service.messages.length === shown && !service.failed && widget.presence !== "",
             "Going offline dropped the conversation or said nothing")
           check(service.pausedUntil > Date.now(), "Offline reads were not held back")
+          field.text = "while offline"
+          widget.send()
+          check(widget.phase === "" && field.text === "while offline" && !service.pending.length, "Sent while offline")
+          field.text = ""
           widget.problem = widget.failure("x", 5)
           service.offline = false
           check(widget.problem === "", "Offline send error outlived the outage")
