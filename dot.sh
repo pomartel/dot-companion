@@ -187,11 +187,19 @@ fetch_avatar() {
 
 # Prints the path of the sheet of frames that animates the Dot, when its
 # avatar is one of Codex's pets; prints nothing otherwise. OpenAI publishes the
-# sheets for anyone: the session is not sent along.
+# sheets for anyone: the session is not sent along. The sheet chatgpt.com
+# draws, with two more rows where the pet looks around, is preferred once
+# found: it is looked for in the background, once a week.
 fetch_pet() {
-  local pet file
+  local pet file gaze checked
   pet=$(jq -r '.pet // ""' <<<"$profile")
   [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 0
+  gaze=$cache/pet-$pet.gaze.webp
+  checked=$cache/pet-$pet.gaze.checked
+  if [[ -z $(find "$checked" -mmin -10080 2>/dev/null) ]]; then
+    mkdir -p "$cache" && touch -- "$checked" && setsid -f "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true
+  fi
+  if [[ -f $gaze ]]; then printf '%s\n' "$gaze"; return 0; fi
   file=$cache/pet-$pet.webp
   if [[ ! -f $file ]]; then
     mkdir -p "$cache" || return 0
@@ -204,6 +212,63 @@ fetch_pet() {
     fi
   fi
   if [[ -f $file ]]; then printf '%s\n' "$file"; fi
+}
+
+# Prints the size of a WebP image as "width height", or nothing.
+webp_size() {
+  local -a b
+  read -ra b < <(od -An -tu1 -v -N30 -- "$1" 2>/dev/null | tr -s ' \n' ' ')
+  ((${#b[@]} == 30)) || return 0
+  local chunk=${b[12]},${b[13]},${b[14]},${b[15]} v
+  case $chunk in
+    86,80,56,76) # VP8L
+      v=$((b[21] | b[22] << 8 | b[23] << 16 | b[24] << 24))
+      printf '%d %d\n' $(((v & 16383) + 1)) $((((v >> 14) & 16383) + 1)) ;;
+    86,80,56,88) # VP8X
+      printf '%d %d\n' $(((b[24] | b[25] << 8 | b[26] << 16) + 1)) $(((b[27] | b[28] << 8 | b[29] << 16) + 1)) ;;
+    86,80,56,32) # VP8
+      printf '%d %d\n' $(((b[26] | b[27] << 8) & 16383)) $(((b[28] | b[29] << 8) & 16383)) ;;
+  esac
+}
+
+# Finds the sheet chatgpt.com draws `pet` from, eleven rows of frames where
+# the last two have it look in sixteen directions, and keeps it. Its address
+# changes with every release of the site: the page names its scripts, one of
+# them the sheets. Only addresses on chatgpt.com are followed, without the
+# session. Whatever fails leaves the sheet kept before, if any.
+find_gaze() {
+  local pet=$1
+  local site=https://chatgpt.com page script asset base found='' file=$cache/pet-$1.gaze.webp
+  local remembered=$cache/pet-gaze.script
+  local -a scripts=()
+  [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 1
+  mkdir -p "$cache" || return 1
+  get() { curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 16777216 "$@" </dev/null 2>/dev/null; }
+  page=$(get -- "$site/") || return 1
+  mapfile -t scripts < <(grep -oE '/cdn/assets/[A-Za-z0-9_./-]{1,200}\.js' <<<"$page" | awk '!seen[$0]++' | head -n 60)
+  # The script that held the sheets last time is read first.
+  if [[ -f $remembered ]]; then
+    script=$(head -c 300 -- "$remembered")
+    if printf '%s\n' "${scripts[@]}" | grep -qxF -- "$script"; then scripts=("$script" "${scripts[@]}"); fi
+  fi
+  for script in "${scripts[@]}"; do
+    [[ $script =~ ^/cdn/assets/[A-Za-z0-9_./-]+\.js$ && $script != *..* ]] || continue
+    asset=$(get -- "$site$script" | grep -oE "assets/$pet-spritesheet-v[0-9]{1,4}\.[0-9a-f]{6,40}\.webp" | head -n 1) || true
+    [[ -n $asset ]] || continue
+    # The sheets' paths start where the script's folder of assets does.
+    base=${script%assets/*}
+    found=$site$base$asset
+    printf '%s\n' "$script" >"$remembered"
+    break
+  done
+  [[ -n $found ]] || return 1
+  if get --output "$file.$$" -- "$found" && [[ $(file --brief --mime-type "$file.$$") == image/webp &&
+      $(webp_size "$file.$$") == '1536 2288' ]]; then
+    mv -f -- "$file.$$" "$file"
+  else
+    rm -f -- "$file.$$"
+    return 1
+  fi
 }
 
 # Downloads the images of `items` not downloaded yet, a few at a time: the
@@ -238,6 +303,14 @@ if [[ ${1:-} == context ]]; then
   exit
 fi
 case ${1:-} in messages|check|send|send-receipt) read_session || stop $? 'Cannot read the Codex session.' ;; esac
+
+# In the background, after a read: a search that failed is tried again the
+# next day rather than the next week.
+if [[ ${1:-} == gaze ]]; then
+  [[ ${2:-} =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || exit 1
+  find_gaze "$2" || { touch -d '6 days ago' -- "$cache/pet-$2.gaze.checked" 2>/dev/null; exit 1; }
+  exit
+fi
 
 case ${1:-} in
   check)

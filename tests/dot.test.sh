@@ -30,6 +30,11 @@ if [[ $url == */oauth/token ]]; then
   cat "$RENEWED"
   exit 0
 fi
+if [[ -n $output && $url == */assets/fireball-spritesheet-v5.*.webp ]]; then
+  # The header of a WebP as large as chatgpt.com's sheets: 1536 by 2288.
+  printf 'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\xff\xc5\x3b\x02\x00\x00\x00\x00\x00' >"$output"
+  exit 0
+fi
 if [[ -n $output && $url == *.webp ]]; then
   # The smallest WebP there is.
   base64 -d <<<'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==' >"$output"
@@ -56,12 +61,17 @@ case $url in
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
   */messages) body=$(jq -c '{request_id, id: "sent1"}' </dev/fd/3) ;;
+  https://chatgpt.com/) body='<script src="/cdn/assets/x/assets/1.a.js"></script><script src="/cdn/assets/x/assets/2.b.js"></script><script src="/cdn/assets/../evil.js"></script>' ;;
+  */assets/2.b.js) body='d={fireball:c.p+"assets/fireball-spritesheet-v5.864d94523f.webp",hoots:c.p+"assets/hoots-spritesheet-v8.52075ad356.webp"}' ;;
   *) body='{}' ;;
 esac
 printf '%s\n%s' "$body" "$status"
 STUB
 printf '#!/bin/bash\n' >"$work/bin/omarchy-shell"
-chmod +x "$work/bin/curl" "$work/bin/omarchy-shell"
+# The search for chatgpt.com's sheet goes on in the background: here it is
+# run on its own.
+printf '#!/bin/bash\necho "$*" >>"%s/spawned"\n' "$work" >"$work/bin/setsid"
+chmod +x "$work/bin/curl" "$work/bin/omarchy-shell" "$work/bin/setsid"
 
 failed=0
 check() { # NAME EXPECTED ACTUAL
@@ -113,6 +123,18 @@ check "the pet's frames" "$work/cache/pomartel.dot-companion/pet-fireball.webp i
   "$(jq -r .pet <<<"$out") $(file --brief --mime-type "$work/cache/pomartel.dot-companion/pet-fireball.webp")"
 check "the pet's frames come from OpenAI, without the session" "https://persistent.oaistatic.com/codex/pets/v1/fireball-spritesheet-v4.webp " \
   "$(grep spritesheet "$LOG")"
+check "a read starts looking for chatgpt.com's sheet, once a week" "-f $dot gaze fireball" "$(cat "$work/spawned")"
+check "chatgpt.com's sheet is looked for without the session, in the script that names it" \
+  "https://chatgpt.com/ |https://chatgpt.com/cdn/assets/x/assets/1.a.js |https://chatgpt.com/cdn/assets/x/assets/2.b.js |https://chatgpt.com/cdn/assets/x/assets/fireball-spritesheet-v5.864d94523f.webp " \
+  "$(: >"$LOG"; "$dot" gaze fireball; grep -v '^$' "$LOG" | paste -sd'|')"
+check "the script that named it is read first next time" "https://chatgpt.com/cdn/assets/x/assets/2.b.js " \
+  "$(: >"$LOG"; "$dot" gaze fireball; sed -n 2p "$LOG")"
+run messages
+check "a read prefers chatgpt.com's sheet once found, and looks no more that week" \
+  "$work/cache/pomartel.dot-companion/pet-fireball.gaze.webp 1" "$(jq -r .pet <<<"$out") $(wc -l <"$work/spawned")"
+check "a sheet of another size is not kept" 1 "$("$dot" gaze hoots; echo $?)"
+check "a pet unknown to chatgpt.com is looked for again the next day" 1 \
+  "$(find "$work/cache/pomartel.dot-companion/pet-hoots.gaze.checked" -mtime +5 | wc -l)"
 check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/rooms/room1/files/att1")"
 check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/rooms/room1/files" -name att5 | wc -l)"
 check "how the Dot is doing" '{"paused":false,"seen":"2026-12-08T23:20:22.262108Z"}' "$(jq -c .presence <<<"$out")"

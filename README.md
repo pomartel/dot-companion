@@ -6,7 +6,8 @@ reply from the Omarchy bar.
 - View messages, inline images, links, file names and call durations.
 - See when the Dot is paused, and three dots while it prepares a reply. If its
   avatar is a Codex pet, it waves when the panel opens and animates while
-  listening, waiting for a reply or celebrating.
+  listening, waiting for a reply or celebrating. In the panel, it looks toward
+  the pointer, as it does on chatgpt.com.
 - Get notified of the Dot’s replies, of every new message or of nothing, in the
   panel or as a desktop notification.
 
@@ -135,6 +136,12 @@ The plugin reads and sends messages through `chatgpt.com`. It renews expired
 sessions at the Codex token endpoint (normally `auth.openai.com`). Avatar and pet
 images come from OpenAI’s file hosts. Authentication headers are passed to curl
 through standard input.
+
+For a Codex pet, the plugin also looks once a week for the sheet of frames
+chatgpt.com draws it from, which has the frames where the pet looks around.
+Its address changes with each release of the site, so the plugin reads the
+`chatgpt.com` home page and its scripts to find it, without the session. Until
+it is found, or if it cannot be, the pet tilts toward the pointer instead.
 
 The plugin keeps up to 600 messages in memory. Under
 `$XDG_CACHE_HOME/pomartel.dot-companion` (normally

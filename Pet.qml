@@ -16,15 +16,25 @@ Item {
   property bool playing: true
   // What it is doing for a moment, or "".
   property string act: ""
-  // A point it leans toward, in its own coordinates, while `looking`: the
-  // sheet has no frames that look aside, so the whole pet tilts a little.
+  // A point it looks at, in its own coordinates, while `looking`. The sheet
+  // chatgpt.com draws, kept as ".gaze.webp", has two more rows where the pet
+  // looks in sixteen directions; with Codex's, the whole pet tilts a little.
   property bool looking: false
   property point lookAt: Qt.point(0, 0)
+  readonly property bool gazes: source.endsWith(".gaze.webp")
+  // The direction it looks in, 0 up and on clockwise by sixteenths, as
+  // chatgpt.com has it; -1 while it does something else.
+  readonly property int gazeFrame: {
+    if (!gazes || !looking || act !== "" || mood !== "idle") return -1
+    var dx = lookAt.x - width / 2, dy = lookAt.y - height / 2
+    if (Math.sqrt(dx * dx + dy * dy) <= 1) return -1
+    return Math.round(((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360) / 22.5) % 16
+  }
   // Within lookRange of its centre it leans, the more the further aside the
   // point is; beyond, less and less, until twice as far.
   readonly property real lookRange: width * 4
   readonly property real lookFade: {
-    if (!looking) return 0
+    if (!looking || gazes) return 0
     var dx = lookAt.x - width / 2, dy = lookAt.y - height / 2
     var distance = Math.sqrt(dx * dx + dy * dy)
     return Math.max(0, Math.min(1, 2 - distance / lookRange))
@@ -74,8 +84,27 @@ Item {
     sourceSize: Qt.size(8, 8)
   }
 
+  // Looking, it holds the frame of that direction.
+  Item {
+    anchors.fill: parent
+    visible: root.gazeFrame >= 0
+    clip: true
+    Image {
+      readonly property real cell: parent.width / root.frameWidth
+      source: root.gazes ? sprite.source : ""
+      width: 8 * root.frameWidth * cell
+      height: 11 * root.frameHeight * cell
+      x: -(root.gazeFrame % 8) * parent.width
+      y: -(9 + Math.floor(Math.max(0, root.gazeFrame) / 8)) * parent.height
+      smooth: true
+      mipmap: true
+      asynchronous: true
+    }
+  }
+
   AnimatedSprite {
     id: sprite
+    visible: root.gazeFrame < 0
     anchors.fill: parent
     source: root.source !== "" ? "file://" + root.source : ""
     frameWidth: root.frameWidth
