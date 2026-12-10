@@ -571,6 +571,8 @@ Item {
     function open(): void { var w = root.focusedWidget(); if (w) w.open() }
     function close(): void { root.widgets.forEach(function(w) { w.close() }) }
     function dictate(): void { var w = root.focusedWidget(); if (w) w.dictate() }
-    function cancel(): void { var w = root.focusedWidget(); if (w) w.cancelDictation() }
+    function dictateStart(): void { var w = root.focusedWidget(); if (w) w.startDictation(!w.panelOpen) }
+    function dictateStop(): void { var w = root.focusedWidget(); if (w) w.finishDictation() }
+    function dictateCancel(): void { var w = root.focusedWidget(); if (w) w.cancelDictation() }
   }
 }

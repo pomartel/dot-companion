@@ -69,8 +69,10 @@ ChatGPT desktop app, or in your browser.
 
 ```sh
 omarchy-shell pomartel.dot-companion toggle    # open or close the panel (also open, close)
-omarchy-shell pomartel.dot-companion dictate   # press once to start, again to finish
-omarchy-shell pomartel.dot-companion cancel    # drop the dictation going on
+omarchy-shell pomartel.dot-companion dictate        # press once to start, again to finish
+omarchy-shell pomartel.dot-companion dictateStart   # start a dictation (none if one is going on)
+omarchy-shell pomartel.dot-companion dictateStop    # finish the dictation going on
+omarchy-shell pomartel.dot-companion dictateCancel  # drop the dictation going on
 omarchy-shell pomartel.dot-companion refresh   # read the conversation again
 ```
 
@@ -87,6 +89,9 @@ Bind them in `~/.config/hypr/bindings.lua`:
 
 ```lua
 o.bind("SUPER + period", "Dictate to the Dot", "omarchy-shell pomartel.dot-companion dictate")
+-- Or hold the key while speaking:
+-- o.bind_hold("SUPER + period", "Dictate to the Dot", "omarchy-shell pomartel.dot-companion dictateStart",
+--   "Send the dictation to the Dot", "omarchy-shell pomartel.dot-companion dictateStop")
 o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 ```
 

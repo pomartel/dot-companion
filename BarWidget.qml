@@ -11,7 +11,8 @@ import qs.Ui
 // panel, without taking the keyboard.
 //
 // `omarchy-shell pomartel.dot-companion dictate`, bound to a key, dictates with the panel
-// closed: once to start, once more to send what was said. `cancel` drops it.
+// closed: once to start, once more to send what was said. `dictateStart` and
+// `dictateStop` do one each, for a key held down; `dictateCancel` drops it.
 //
 // Settings, in the widget's shell.json entry:
 //   "notifications"             what the Dot says that shows by itself:
