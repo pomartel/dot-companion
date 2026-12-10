@@ -45,9 +45,7 @@ BarWidget {
   readonly property var service: bar && bar.shell ? bar.shell.serviceFor(moduleName) : null
   // Omarchy's Do Not Disturb: the panel does not open by itself while it is on.
   // System notifications need no check, the shell holds them back itself.
-  readonly property var notificationService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
-    ? bar.shell.firstPartyServiceFor("omarchy.notifications") : null
-  readonly property bool doNotDisturb: notificationService ? notificationService.doNotDisturb === true : false
+  readonly property bool doNotDisturb: service ? service.doNotDisturb : false
   readonly property var messages: service ? service.messages : []
   readonly property string dotName: service && service.name ? service.name : strings.t("title")
   property bool panelOpen: false

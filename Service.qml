@@ -637,6 +637,24 @@ Item {
       (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/agents/accounts/codex.json"
   }
 
+  // Omarchy's Do Not Disturb, as the shell keeps it on disk: a bar widget
+  // from outside cannot reach the notification service itself.
+  property string quietPath: Quickshell.env("HOME") + "/.local/state/omarchy/notifications/quiet.json"
+  property bool doNotDisturb: false
+  function readQuiet() {
+    try { doNotDisturb = JSON.parse(quietFile.text() || "{}").dnd === true } catch (e) { doNotDisturb = false }
+  }
+  FileView {
+    id: quietFile
+    path: root.quietPath
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.readQuiet()
+    onLoadFailed: root.doNotDisturb = false
+  }
+
   FileView {
     id: store
     path: root.cacheDir + "/conversation.json"

@@ -17,19 +17,15 @@ ShellRoot {
   FileView { id: sent; path: Quickshell.env("XDG_RUNTIME_DIR") + "/sent"; blockAllReads: true; printErrors: false }
   FileView { id: dictationFails; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation-fails" }
   FileView { id: attached; path: Quickshell.env("XDG_RUNTIME_DIR") + "/attached"; blockAllReads: true; printErrors: false }
+  FileView { id: quiet; path: Quickshell.env("XDG_RUNTIME_DIR") + "/quiet.json"; blockWrites: true; printErrors: false }
   FileView { id: notifications; path: Quickshell.env("XDG_RUNTIME_DIR") + "/notifications"; blockAllReads: true; printErrors: false }
 
   PanelWindow {
     anchors { top: true; left: true; right: true }
     implicitHeight: 32
     Item {
-      id: mockBar
       anchors.fill: parent
-      property var shell: QtObject {
-        function serviceFor(id) { return service }
-        function firstPartyServiceFor(id) { return id === "omarchy.notifications" ? mockBar.quietService : null }
-      }
-      property QtObject quietService: QtObject { property bool doNotDisturb: false }
+      property var shell: QtObject { function serviceFor(id) { return service } }
       property string position: "top"
       property int barSize: 32
       property bool vertical: false
@@ -243,10 +239,13 @@ ShellRoot {
             {id:"phone", dot:false, at:at, text:"from the phone"}, {id:"answer", dot:true, at:at, text:"answer"}]}))
           check(!service.awaitingReply && !service.watching && !widget.panelOpen, "Kept waiting after a message sent elsewhere")
           // Do Not Disturb keeps the panel from opening by itself.
-          widget.bar.quietService.doNotDisturb = true
+          quiet.setText('{"dnd":true}\n')
+          service.quietPath = quiet.path
+          check(widget.doNotDisturb, "Do Not Disturb not read from the shell's state")
           widget.showReply("answer", true)
           check(!widget.panelOpen, "A reply opened the panel under Do Not Disturb")
-          widget.bar.quietService.doNotDisturb = false
+          quiet.setText('{"dnd":false}\n')
+          service.doNotDisturb = false
           // A reply opens the panel without a blinking cursor in the box.
           widget.showReply("answer", true)
           field.cursorVisible = true
@@ -280,9 +279,14 @@ ShellRoot {
             {id:"phone", dot:false, at:at, text:"from the phone"},
             {id:"answer", dot:true, at:at, text:"answer", reactions:[{emoji:"😂", mine:true}, {emoji:"❤️", mine:false}]}]}))
           check(rsig("answer") === "❤️" && rsig("phone") === "+❤️", "A read replaced reactions on their way")
+          // The shell turning Do Not Disturb on is noticed by the next step.
+          quiet.setText('{"dnd":true}\n')
           break
         case 9:
           if (service.reactionQueue.length || Object.keys(service.reacting).length) return
+          check(service.doNotDisturb, "Do Not Disturb turned on was not noticed")
+          quiet.setText('{"dnd":false}\n')
+          service.doNotDisturb = false
           reactions.reload()
           var url = "https://chatgpt.com/backend-api/messaging/rooms/B/messages/"
           check(reactions.text() === "POST " + url + 'answer/reactions {"reaction":"👍"}\n'
