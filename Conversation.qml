@@ -386,8 +386,10 @@ ListView {
         wrapMode: Text.Wrap
         // Markup.render escapes the Dot’s text and writes every tag itself.
         textFormat: Text.RichText
-        // A RichText leaves out linkColor: links take the ink here.
+        // A RichText leaves out linkColor: links take the ink here. Bold is
+        // semibold, lighter beside the regular text.
         text: entry.html.replace(/<a href=/g, '<a style="color:' + entry.ink + '" href=')
+          .replace(/<b>/g, '<span style="font-weight:600">').replace(/<\/b>/g, "</span>")
         color: entry.ink
         font.family: root.textFamily
         font.pixelSize: Style.font.subtitle
