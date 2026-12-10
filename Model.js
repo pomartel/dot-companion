@@ -2,8 +2,10 @@
 
 var ID = /^[a-zA-Z0-9_~-]+$/
 
-// The six reactions ChatGPT offers first, in its order.
+// The six reactions ChatGPT offers first, in its order, and ChatGPT's
+// picture of each, in reactions/.
 var REACTIONS = ["❤️", "👍", "👎", "‼️", "😂", "✅"]
+var GLYPHS = {"👍": "thumbs-up", "👎": "thumbs-down", "❤️": "heart", "😂": "joy", "‼️": "exclamation", "✅": "check"}
 
 // The reactions to a message, checked: the Dot's first, then the user's, one
 // each, among the six.

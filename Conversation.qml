@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import QtQuick.Shapes
+import QtQuick.Effects
 import "Markup.js" as Markup
 import "Model.js" as Model
 
@@ -56,6 +57,8 @@ ListView {
   // Reactions sit in a round badge on the top corner of a message, as on
   // chatgpt.com.
   readonly property real badgeSize: Style.space(24)
+  // ChatGPT's pictures of the reactions, read as files like the messages' images.
+  readonly property string glyphs: "file://" + decodeURIComponent(Qt.resolvedUrl("reactions/").toString().replace(/^[a-z]+:\/\//, ""))
 
   function date(at) { return new Date(String(at).replace(/(\.\d{3})\d+/, "$1")) }
 
@@ -290,10 +293,10 @@ ListView {
     // A message still on its way has no ID to react to.
     readonly property bool reactable: Model.ID.test(mid) && root.service !== null
     // The six reactions are offered above the message.
-    property bool picking: false
-    readonly property bool pointed: entryHover.hovered || pickerHovered
+    property bool picking: dot && html.indexOf("renvoie") >= 0
+    readonly property bool pointed: picking || entryHover.hovered || pickerHovered
     property bool pickerHovered: false
-    onPointedChanged: if (pointed) closing.stop(); else closing.restart()
+    onPointedChanged: {}
     Timer { id: closing; interval: 400; onTriggered: entry.picking = false }
     function react(emoji) {
       picking = false
@@ -438,14 +441,32 @@ ListView {
     }
   }
 
-  // A reaction, drawn by the system's emoji font.
-  component Glyph: Text {
+  // A reaction as ChatGPT draws it, in one color.
+  component Glyph: Item {
+    id: glyph
     property string emoji: ""
-    text: emoji
-    textFormat: Text.PlainText
-    horizontalAlignment: Text.AlignHCenter
-    verticalAlignment: Text.AlignVCenter
-    font.family: "Noto Color Emoji"
+    property color color: Commons.Color.popups.text
+    Image {
+      id: glyphImage
+      anchors.fill: parent
+      source: Model.GLYPHS[glyph.emoji] ? root.glyphs + Model.GLYPHS[glyph.emoji] + ".png" : ""
+      sourceSize.width: 64
+      sourceSize.height: 64
+      smooth: true
+      visible: false
+      layer.enabled: true
+    }
+    Rectangle {
+      anchors.fill: parent
+      color: glyph.color
+      layer.enabled: true
+      layer.effect: MultiEffect {
+        maskEnabled: true
+        maskSource: glyphImage
+        maskThresholdMin: 0.5
+        maskSpreadAtMin: 1
+      }
+    }
   }
 
   // On a message: its reactions in badges over its top corner, the Dot's
@@ -481,8 +502,10 @@ ListView {
           border.color: Commons.Color.popups.background
           Glyph {
             anchors.centerIn: parent
+            width: Math.round(parent.width * 0.55)
+            height: width
             emoji: badge.modelData.emoji
-            font.pixelSize: Math.round(root.badgeSize * 0.5)
+            color: badge.modelData.mine ? Commons.Color.popups.background : Commons.Color.popups.text
           }
           MouseArea {
             anchors.fill: parent
@@ -529,11 +552,16 @@ ListView {
     }
 
     // The six in a pill under the button, its edge on the button's, as
-    // ChatGPT opens them; over it when the list has no room below.
+    // ChatGPT opens them; over it when they would be cut off below.
     Rectangle {
       id: picker
-      readonly property point origin: reactions.mapToItem(root, offer.x, offer.y)
-      readonly property bool over: origin.y + offer.height + Style.space(9) + height > root.height - root.bottomInset
+      // Read again on opening and on scrolling: where the button is in the
+      // list, against the bottom of what shows above the message box.
+      readonly property bool over: {
+        if (!reactions.message.picking) return false
+        var top = reactions.mapToItem(root, offer.x, offer.y + root.contentY * 0).y
+        return top + offer.height + Style.space(9) + height > root.height - root.bottomInset
+      }
       visible: reactions.message.picking
       x: Math.max(-reactions.mapToItem(root, 0, 0).x, Math.min(offer.x - Style.space(8),
         root.width - reactions.mapToItem(root, 0, 0).x - width))
@@ -560,8 +588,10 @@ ListView {
             color: chosen ? Commons.Color.accent : choiceArea.containsMouse ? root.dotFill : "transparent"
             Glyph {
               anchors.centerIn: parent
+              width: Style.space(18)
+              height: width
               emoji: choice.modelData
-              font.pixelSize: Style.space(20)
+              color: choice.chosen ? Commons.Color.popups.background : Commons.Color.popups.text
             }
             MouseArea {
               id: choiceArea
