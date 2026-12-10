@@ -38,5 +38,11 @@
   "offline": "Offline",
   "offlineEmpty": "No connection. The conversation will load once you’re back online.",
   "offlineSend": "No connection. Your message was not sent.",
-  "draftKept": "It is waiting in the Dot panel."
+  "draftKept": "It is waiting in the Dot panel.",
+  "add": "Add",
+  "addFiles": "Add photos and files",
+  "screenshot": "Take a screenshot",
+  "addMore": "Add files and more",
+  "removeFile": "Remove %1",
+  "offlineFile": "No connection. The file was not added."
 }

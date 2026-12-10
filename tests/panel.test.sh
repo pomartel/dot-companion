@@ -41,7 +41,9 @@ case ${*: -1} in
   */rooms/"$account"/messages)
     body=$(cat <&3)
     jq -r .content.text <<<"$body" >>"$XDG_RUNTIME_DIR/sent"
+    jq -c '.content.attachments // empty' <<<"$body" >>"$XDG_RUNTIME_DIR/attached"
     jq -c '{request_id,id:("sent-"+.request_id)}' <<<"$body" ;;
+  */rooms/"$account"/files) echo '{"file_id":"CalpicoFile_t"}' ;;
   */rooms/"$account"/messages/*/reactions)
     method=POST
     for arg in "$@"; do if [[ ${previous:-} == --request ]]; then method=$arg; fi; previous=$arg; done

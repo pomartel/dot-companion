@@ -389,7 +389,10 @@ ListView {
           Image {
             id: picture
             anchors.fill: parent
-            source: piece.modelData.kind === "image" ? "file://" + piece.modelData.path : ""
+            // A message on its way shows its images from wherever they were
+            // added, whatever their names hold.
+            source: piece.modelData.kind === "image"
+              ? "file://" + String(piece.modelData.path).split("/").map(encodeURIComponent).join("/") : ""
             sourceSize.width: Math.ceil(piece.pictureWidth * 2)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true

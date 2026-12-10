@@ -15,6 +15,7 @@ ShellRoot {
   FileView { id: dictation; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation"; blockAllReads: true; printErrors: false }
   FileView { id: sent; path: Quickshell.env("XDG_RUNTIME_DIR") + "/sent"; blockAllReads: true; printErrors: false }
   FileView { id: dictationFails; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation-fails" }
+  FileView { id: attached; path: Quickshell.env("XDG_RUNTIME_DIR") + "/attached"; blockAllReads: true; printErrors: false }
   FileView { id: notifications; path: Quickshell.env("XDG_RUNTIME_DIR") + "/notifications"; blockAllReads: true; printErrors: false }
 
   PanelWindow {
@@ -369,6 +370,31 @@ ShellRoot {
           check(!Object.keys(service.reacting).length && !service.reactionQueue.length, "Reactions outlived their conversation")
           service.react("answer", "✅")
           check(!Object.keys(service.reacting).length, "Reacted without a conversation")
+          // Files go in as they are added; one that cannot is dropped, and
+          // the panel says why.
+          widget.openPanel()
+          service.attach([Quickshell.env("CODEX_HOME") + "/auth.json", "/nowhere/gone.png"], false)
+          check(service.attachments.length === 2 && service.uploading && service.attachments[1].image, "Files not added")
+          break
+        case 23:
+          if (service.uploading) return
+          check(service.attachments.length === 1 && service.attachments[0].state === "ready"
+            && service.attachments[0].fileId === "CalpicoFile_t", "Upload: " + JSON.stringify(service.attachments))
+          check(widget.problem.includes("Give a file"), "A file that could not go in said nothing: " + widget.problem)
+          // A message of files alone goes out, naming them, and shows them
+          // while on its way.
+          field.text = ""
+          widget.submit()
+          check(!service.attachments.length && service.pending.length === 1 && service.pending[0].files.length === 1,
+            "The files did not move to the message")
+          break
+        case 24:
+          if (widget.phase !== "" || service.pending.some(function(m) { return !m.serverId })) return
+          attached.reload()
+          check(attached.text().trim() === '[{"type":"file","file_id":"CalpicoFile_t"}]', "Sent files: " + attached.text())
+          service.attach(["/nowhere/a", "/nowhere/b"], false)
+          service.detach(service.attachments[0].key)
+          check(service.attachments.length === 1 && service.attachments[0].path === "/nowhere/b", "A file was not taken out")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break

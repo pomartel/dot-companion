@@ -4,6 +4,8 @@ Read your ChatGPT Dot’s conversation, write or dictate a message, and see its
 reply from the Omarchy bar.
 
 - View messages, inline images, links, file names and call durations.
+- Send photos, files and screenshots from the **+** beside the message box,
+  as on chatgpt.com.
 - See reactions on the corner of each message, and react with ChatGPT's six:
   point at a message and click the button beside it, or click a reaction. In
   the six, your current reaction takes it back.
@@ -24,7 +26,8 @@ interface the ChatGPT web app uses, which can change without notice.
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli), signed in with that
   ChatGPT account (`codex login`). An API key is not enough.
-- `curl`, `jq` and `file`, which Omarchy includes.
+- `curl`, `jq` and `file`, which Omarchy includes, and Omarchy's file chooser
+  (`omarchy-file-select`) and screenshot tool (`omasnap`) to add files.
 
 ## Install
 
@@ -79,6 +82,17 @@ Scroll up to load earlier messages. A timestamp appears above the first message
 and after a gap of at least 15 minutes. “Today” and “Yesterday” follow the panel
 language. Older messages show the month and day, plus the year for previous
 years. Dates and times use the system locale.
+
+Click **+** beside the message box to add to the next message, as on
+chatgpt.com. **Add photos and files** opens the desktop's file chooser; the
+panel stays open and lets it have the keyboard. **Take a screenshot** closes
+the panel for Omarchy's screenshot tool: drag a region, click a window, or
+click open space for the whole screen, then the panel opens again with the
+picture. Each file goes into the conversation as soon as it is added, as
+chatgpt.com does, with a spinner on its tile until it is in; point at a tile
+and click its **×** to take it back out. A message can carry up to 10 files of
+up to 50 MB each, with or without text. The arrow keys and Enter choose in
+the menu, Escape closes it.
 
 Click an image to open it in your image viewer. Click the Dot or its name to
 open its menu. **Open in ChatGPT** shows the full conversation in the running
@@ -170,6 +184,11 @@ Its address changes with each release of the site, so the plugin reads the
 `chatgpt.com` home page and its scripts to find it, without the session. Until
 it is found, or if it cannot be, the pet tilts toward the pointer instead.
 
+A file you add is sent to `chatgpt.com` at once, before you send the
+message, as the web app does; one you take back out stays there unsent.
+Screenshots are saved under `outgoing/` in the cache folder below, and
+deleted a day later.
+
 The plugin keeps up to 600 messages in memory. Under
 `$XDG_CACHE_HOME/pomartel.dot-companion` (normally
 `~/.cache/pomartel.dot-companion`), `conversation.json` holds up to 32 recent
@@ -200,8 +219,9 @@ ChatGPT server.
 
 From the plugin directory, run `./dot.sh check` to verify the real connection
 or `./dot.sh messages` to read the latest page as JSON. Both are read-only
-with respect to the conversation. `./dot.sh send "hello"` sends a real message,
-and `./dot.sh react ROOM MESSAGE 👍` or `./dot.sh unreact ROOM MESSAGE` changes a
+with respect to the conversation. `./dot.sh send "hello"` sends a real
+message, `./dot.sh upload FILE` puts a file in the conversation for
+`./dot.sh send --attach FILE_ID` to send, and `./dot.sh react ROOM MESSAGE 👍` or `./dot.sh unreact ROOM MESSAGE` changes a
 real reaction.
 
 ## License

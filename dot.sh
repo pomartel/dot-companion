@@ -1,8 +1,12 @@
 #!/bin/bash
 # Talks to the primary ChatGPT Dot's conversation for the pomartel.dot-companion plugin.
-#   dot.sh send [--room ROOM] TEXT | -
-#                                   send a message (- reads standard input);
-#                                   ROOM is one `messages` gave, already checked
+#   dot.sh send [--room ROOM] [--attach FILE_ID]... TEXT | -
+#                                   send a message (- reads standard input),
+#                                   with files `upload` put in the room; ROOM
+#                                   is one `messages` gave, already checked
+#   dot.sh upload [--room ROOM] PATH
+#                                   put a file in the conversation, for a
+#                                   message to carry: prints its ID as JSON
 #   dot.sh messages [ROOM MEMBER [BEFORE]]
 #                                   print the latest messages as JSON, or the
 #                                   ones before the message BEFORE; without
@@ -93,23 +97,26 @@ renew() {
 unreached() {
   case $1 in
     6|7|35) return 0 ;;
-    28|52|56) [[ -z $request_body ]] ;;
+    28|52|56) [[ -z $request_body && ${#request_form[@]} -eq 0 ]] ;;
     *) return 1 ;;
   esac
 }
 
-# Prints the reply to a request; `request_body`, when set, is posted with it.
+# Prints the reply to a request; `request_body`, when set, is posted with it,
+# and `request_form`, when set, as a form, a file's upload.
 # Returns 3 when Codex holds no ChatGPT session or ChatGPT refuses the one it
 # holds and a renewed one too, 5 without a network, 1 for any other failure.
 request_body=''
+request_form=()
 request() {
-  local reply try
+  local reply try time=15
   local -a body=()
   if [[ -n $request_body ]]; then body=(--header 'Content-Type: application/json' --data-binary @/dev/fd/3); fi
+  if ((${#request_form[@]})); then body=("${request_form[@]}"); time=300; fi
   for try in 1 2; do
     read_session || return $?
     # Standard input carries the session, another descriptor the message.
-    reply=$(curl -q --silent --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 4194304 --header @- \
+    reply=$(curl -q --silent --proto '=https' --max-redirs 0 --max-time "$time" --max-filesize 4194304 --header @- \
       --write-out '\n%{http_code}' "${body[@]}" "$@" <<<"$headers" 3<<<"$request_body") || {
       local code=$?
       if unreached "$code"; then return 5; fi
@@ -326,7 +333,7 @@ if [[ ${1:-} == context ]]; then
   jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
   exit
 fi
-case ${1:-} in messages|check|send|send-receipt|react|unreact) read_session || stop $? 'Cannot read the Codex session.' ;; esac
+case ${1:-} in messages|check|send|send-receipt|upload|react|unreact) read_session || stop $? 'Cannot read the Codex session.' ;; esac
 
 # In the background, after a read: a search that failed is tried again the
 # next day rather than the next week.
@@ -395,18 +402,56 @@ case ${1:-} in
         .files |= map(if .kind == "image" then del(.url) + {path: "\($files)/\(.id)"}
           elif .kind == "file" then del(.url) else . end))}' <<<"$items" || fail 'Unexpected reply from the Dot.'
     ;;
+  upload)
+    shift
+    room=''
+    if [[ ${1:-} == --room ]]; then room=${2:-}; shift 2 || true; fi
+    path=${1:-}
+    [[ -f $path && -r $path ]] || fail 'Give a file to send.'
+    size=$(stat -L --format %s -- "$path") || fail 'The file could not be read.'
+    ((size > 0)) || fail 'The file is empty.'
+    ((size <= 52428800)) || fail 'The file is larger than 50 MB.'
+    mime=$(file --brief --mime-type -- "$path") || mime=''
+    [[ $mime =~ ^[a-z0-9.+-]+/[a-zA-Z0-9.+-]+$ ]] || mime=application/octet-stream
+    # The name ChatGPT shows, without what a form or a line would take apart.
+    name=${path##*/}
+    name=$(printf '%s' "$name" | tr -d '\000-\037\177"\\' | head -c 200)
+    [[ -n $name ]] || name=file
+    [[ $room =~ $id_pattern ]] || find_room
+    # chatgpt.com puts a file in the room as it is added to a message, in a
+    # form whose one field is the file.
+    quoted=${path//\\/\\\\}
+    quoted=${quoted//\"/\\\"}
+    request_form=(--form "file=@\"$quoted\";filename=\"$name\";type=$mime")
+    reply=$(request "$api/messaging/rooms/$room/files") || stop $? 'The file could not be sent.'
+    request_form=()
+    jq -ce --arg room "$room" --arg pattern "$id_pattern" '
+      (.file_id // .id) | strings | select(test($pattern)) | {id: ., room: $room}' <<<"$reply" ||
+      fail 'The file could not be sent.'
+    ;;
   send|send-receipt)
     mode=$1
     shift
     room=''
-    if [[ ${1:-} == --room ]]; then room=${2:-}; shift 2 || true; fi
+    attached=()
+    while [[ ${1:-} == --room || ${1:-} == --attach ]]; do
+      if [[ $1 == --room ]]; then room=${2:-}
+      else
+        [[ ${2:-} =~ $id_pattern ]] || fail 'Unexpected file identifier.'
+        attached+=("$2")
+      fi
+      shift 2 || true
+    done
+    ((${#attached[@]} <= 10)) || fail 'A message carries up to 10 files.'
     if [[ ${1:-} == - ]]; then message=$(cat); else message="$*"; fi
-    [[ $message =~ [^[:space:]] ]] || fail 'Give a message.'
+    [[ $message =~ [^[:space:]] || ${#attached[@]} -gt 0 ]] || fail 'Give a message.'
     # The plugin passes back the room it read the conversation from.
     [[ $room =~ $id_pattern ]] || find_room
     read -r request_id </proc/sys/kernel/random/uuid
-    request_body=$(printf '%s' "$message" | jq -Rs --arg id "$request_id" '
-      {content: {text: .}, request_id: $id, idempotency_token: $id}')
+    request_body=$(printf '%s' "$message" | jq -Rs --arg id "$request_id" --args '
+      {content: ({text: .} + if $ARGS.positional | length > 0
+        then {attachments: [$ARGS.positional[] | {type: "file", file_id: .}]} else {} end),
+        request_id: $id, idempotency_token: $id}' "${attached[@]}")
     response=$(request "$api/messaging/rooms/$room/messages") ||
       stop $? 'Sending was not confirmed. Check the conversation before trying again.'
     sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
@@ -433,7 +478,7 @@ case ${1:-} in
     fi
     ;;
   *)
-    printf '%s\n' "Usage: ${0##*/} send [--room ROOM] TEXT | send - | messages | react ROOM MESSAGE EMOJI | unreact ROOM MESSAGE | check" >&2
+    printf '%s\n' "Usage: ${0##*/} send [--room ROOM] [--attach FILE_ID]... TEXT | send - | upload [--room ROOM] PATH | messages | react ROOM MESSAGE EMOJI | unreact ROOM MESSAGE | check" >&2
     exit 2
     ;;
 esac

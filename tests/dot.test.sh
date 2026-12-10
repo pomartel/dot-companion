@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin" "$work/codex"
 export PATH=$work/bin:$PATH CODEX_HOME=$work/codex XDG_CACHE_HOME=$work/cache LOG=$work/log STATUS=$work/status
-export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted POSTED=$work/posted
+export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted POSTED=$work/posted FORM=$work/form
 
 cat >"$work/bin/curl" <<'STUB'
 #!/bin/bash
@@ -19,6 +19,7 @@ while (($# > 1)); do
   if [[ $1 == --output ]]; then output=$2; fi
   if [[ $1 == --data-binary && $method == GET ]]; then method=POST; fi
   if [[ $1 == --request ]]; then method=$2; fi
+  if [[ $1 == --form ]]; then method=POST; printf '%s\n' "$2" >"$FORM"; fi
   shift
 done
 # One status a line, the last one for every request after it.
@@ -66,6 +67,7 @@ case $url in
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
   */messages) tee "$POSTED" </dev/fd/3 >/dev/null; body=$(jq -c '{request_id, id: "sent1"}' "$POSTED") ;;
+  */files) body='{"id":"CalpicoFile_abc","file_id":"CalpicoFile_abc","status":"UPLOADED"}' ;;
   */reactions)
     if [[ $method == POST ]]; then printf '%s %s\n' "$method" "$(cat /dev/fd/3)"; else echo "$method"; fi >>"$REACTED"
     body='{}' ;;
@@ -192,6 +194,28 @@ check "send" 0 "$rc"
 check "send checks the room" 3 "$(requests)"
 run send '   '
 check "blank message" 1 "$rc"
+
+# Files go into the room first, as chatgpt.com puts them there, and the
+# message names them.
+printf 'a picture' >"$work/My \"shot\";1.png"
+run upload --room room1 "$work/My \"shot\";1.png"
+check "upload" '0 {"id":"CalpicoFile_abc","room":"room1"}' "$rc $out"
+check "upload is one request" 1 "$(requests)"
+check "upload goes to the room's files" "https://chatgpt.com/backend-api/messaging/rooms/room1/files" "$(cut -d' ' -f1 "$LOG")"
+check "upload names the file without its quote" "file=@\"$work/My \\\"shot\\\";1.png\";filename=\"My shot;1.png\";type=text/plain" "$(cat "$work/form")"
+run upload
+check "upload without a file" "1 0" "$rc $(requests)"
+: >"$work/empty"
+run upload --room room1 "$work/empty"
+check "an empty file is not sent" "1 0" "$rc $(requests)"
+run send --room room1 --attach CalpicoFile_abc --attach CalpicoFile_def ''
+check "files without text" 0 "$rc"
+check "the message names its files" '[{"type":"file","file_id":"CalpicoFile_abc"},{"type":"file","file_id":"CalpicoFile_def"}]' \
+  "$(jq -c .content.attachments "$work/posted")"
+run send --room room1 hello
+check "a message without files names none" null "$(jq -c .content.attachments "$work/posted")"
+run send --room room1 --attach 'bad id' hello
+check "a bad file id" "1 0" "$rc $(requests)"
 
 run react room1 m2 '🦄'
 check "a reaction not among the six" "1 0" "$rc $(requests)"

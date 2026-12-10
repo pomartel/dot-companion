@@ -38,5 +38,11 @@
   "offline": "Hors ligne",
   "offlineEmpty": "Pas de connexion. La conversation se chargera au retour du réseau.",
   "offlineSend": "Pas de connexion. Votre message n’a pas été envoyé.",
-  "draftKept": "Il vous attend dans le panneau du Dot."
+  "draftKept": "Il vous attend dans le panneau du Dot.",
+  "add": "Ajouter",
+  "addFiles": "Ajouter des photos et des fichiers",
+  "screenshot": "Prendre une capture d’écran",
+  "addMore": "Ajouter des fichiers et plus",
+  "removeFile": "Retirer %1",
+  "offlineFile": "Pas de connexion. Le fichier n’a pas été ajouté."
 }

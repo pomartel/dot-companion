@@ -154,20 +154,115 @@ Item {
   }
   property int pendingSeed: 0
 
-  // Sends `text` to the Dot. `done` gets "" or what went wrong.
-  function send(text, done) {
+  // Files for the next message, as chatgpt.com takes them: each goes into
+  // the conversation as soon as it is added, and the message names them.
+  // {key, path, name, image, shot, state: "uploading" or "ready", fileId}
+  property var attachments: []
+  property int attachmentSeed: 0
+  readonly property int attachmentLimit: 10
+  readonly property bool uploading: attachments.some(function(a) { return a.state === "uploading" })
+  // A file could not go in: the widget says why.
+  signal attachmentFailed(string problem)
+  // Screenshots wait here for the message that carries them.
+  readonly property string shotDir: cacheDir + "/outgoing"
+
+  // Adds the files at `paths`, `shot` when the plugin took them itself.
+  function attach(paths, shot) {
+    if (!account || signedOut) return
+    var added = []
+    for (var i = 0; i < paths.length && attachments.length + added.length < attachmentLimit; i++) {
+      var path = String(paths[i])
+      if (!/^\//.test(path) || /[\u0000-\u001f]/.test(path)) continue
+      var item = {key: "a" + (++attachmentSeed), path: path, name: path.slice(path.lastIndexOf("/") + 1).slice(0, 200),
+        image: /\.(png|jpe?g|webp|gif)$/i.test(path), shot: shot === true, state: "uploading", fileId: ""}
+      added.push(item)
+      var job = uploadJob.createObject(root, {key: item.key, generation: generation,
+        command: room ? [script, "upload", "--room", room, path] : [script, "upload", path]})
+      job.running = true
+    }
+    if (paths.length > added.length && attachments.length + added.length >= attachmentLimit)
+      attachmentFailed("A message carries up to " + attachmentLimit + " files.")
+    attachments = attachments.concat(added)
+  }
+
+  // Takes a file back out of the next message.
+  function detach(key) {
+    var gone = attachments.filter(function(a) { return a.key === key })
+    attachments = attachments.filter(function(a) { return a.key !== key })
+    gone.forEach(dropShot)
+  }
+
+  // A screenshot no message will carry is deleted.
+  function dropShot(a) {
+    if (a.shot && String(a.path).startsWith(shotDir + "/")) Quickshell.execDetached(["rm", "-f", "--", a.path])
+  }
+
+  function uploaded(key, jobGeneration, code, text, error) {
+    if (jobGeneration !== generation) return
+    var index = attachments.findIndex(function(a) { return a.key === key })
+    if (index < 0) return
+    var reply = null
+    if (code === 0) {
+      try { reply = JSON.parse(text) } catch (_) {}
+      if (!reply || !Model.ID.test(reply.id || "") || (room && reply.room !== room)) code = 1
+    }
+    if (code === 3 || code === 4) { apply(code, ""); return }
+    if (code !== 0) {
+      if (code === 5) wentOffline()
+      var failed = attachments[index]
+      attachments = attachments.filter(function(a) { return a.key !== key })
+      dropShot(failed)
+      attachmentFailed(code === 5 ? "offline" : problem(code, error))
+      return
+    }
+    var next = attachments.slice()
+    next[index] = Object.assign({}, next[index], {state: "ready", fileId: reply.id})
+    attachments = next
+  }
+
+  // The desktop's file chooser, for files to add. `done` gets their paths.
+  function pickFiles(title, done) {
+    if (picker.running) return
+    picker.done = done
+    picker.command = ["omarchy-file-select", "--title", String(title), "--multiple"]
+    picker.running = true
+  }
+
+  // A screenshot as Omarchy takes them: a region, a window or the screen.
+  // `done` gets the path of the picture, or "" when none was taken.
+  function screenshot(done) {
+    if (shooter.running) return
+    shooter.done = done
+    shooter.running = true
+  }
+
+  // Sends `text` to the Dot, with the files added for it unless `bare`.
+  // `done` gets "" or what went wrong.
+  function send(text, done, bare) {
     if (!account || signedOut) { if (done) done("Sign in to ChatGPT with Codex."); return }
-    if (sender.running) { if (done) done("busy"); return }
+    if (sender.running || uploading) { if (done) done("busy"); return }
+    var carried = bare ? [] : attachments.filter(function(a) { return a.state === "ready" })
+    // Shown at once from where they are, until the conversation has them.
+    var files = carried.map(function(a) {
+      return a.image ? {kind: "image", id: "local-" + a.key, name: a.name, path: a.path, w: 0, h: 0}
+        : {kind: "file", id: "local-" + a.key, name: a.name}
+    })
     var item = {id: "pending:" + (++pendingSeed), dot: false, at: new Date().toISOString(),
-      text: String(text).trim().slice(0, 8000), files: [], sig: "", pending: true}
+      text: String(text).trim().slice(0, 8000), files: files, sig: files.length ? JSON.stringify(files) : "", pending: true}
     pending = pending.concat([item])
     messages = messages.concat([item])
+    if (!bare) attachments = []
     sender.generation = generation
     sender.item = item
+    sender.carried = carried
     sender.done = done
     sender.input = String(text)
+    var command = [script, "send-receipt"]
     // The room was checked when the conversation was read: one request sends.
-    sender.command = room ? [script, "send-receipt", "--room", room, "-"] : [script, "send-receipt", "-"]
+    if (room) command.push("--room", room)
+    carried.forEach(function(a) { command.push("--attach", a.fileId) })
+    command.push("-")
+    sender.command = command
     sender.running = true
   }
 
@@ -393,6 +488,8 @@ Item {
     reachedStart = false
     paused = false
     awaitingReply = false
+    attachments.forEach(dropShot)
+    attachments = []
     seen = 0
     profileAt = 0
     pausedUntil = 0
@@ -509,6 +606,7 @@ Item {
     environment: ({DOT_COMPANION_ACCOUNT: root.account})
     property var done: null
     property var item: null
+    property var carried: []
     property string input: ""
     stdinEnabled: true
     onStarted: { write(input); input = ""; stdinEnabled = false }
@@ -517,8 +615,13 @@ Item {
     onExited: function(code) {
       stdinEnabled = true
       var sentItem = item
+      var files = carried
       item = null
+      carried = []
       if (generation !== root.generation) return
+      // Not sent, the files go back to the box with the text, ahead of any
+      // added since.
+      if (code !== 0) root.attachments = files.concat(root.attachments).slice(0, root.attachmentLimit)
       var ack = null
       if (code === 0) {
         try { ack = JSON.parse(receipt.text) } catch (_) {}
@@ -562,6 +665,56 @@ Item {
         root.refresh(true)
       }
       Qt.callLater(root.nextReaction)
+    }
+  }
+
+  // Puts one file in the conversation, then goes.
+  Component {
+    id: uploadJob
+    Process {
+      id: job
+      property string key: ""
+      property int generation: 0
+      environment: ({DOT_COMPANION_ACCOUNT: root.account})
+      stdout: StdioCollector { id: uploadOutput }
+      stderr: StdioCollector { id: uploadError }
+      onExited: function(code) {
+        root.uploaded(key, generation, code, uploadOutput.text, uploadError.text)
+        job.destroy()
+      }
+    }
+  }
+
+  Process {
+    id: picker
+    property var done: null
+    stdout: StdioCollector { id: picked }
+    stderr: StdioCollector { id: pickError }
+    onExited: function(code) {
+      var paths = code === 0 ? picked.text.split("\n").filter(function(p) { return /^\//.test(p) }) : []
+      // 1 is nothing picked; anything else is a chooser that never opened.
+      if (code > 1) root.attachmentFailed(root.problem(code, pickError.text))
+      if (done) done(paths)
+    }
+  }
+
+  // Omasnap saves the picture in a folder of its own, which this names; a
+  // day later, an unsent one is gone.
+  Process {
+    id: shooter
+    property var done: null
+    command: ["sh", "-c", 'dir=$1; mkdir -p -- "$dir" && chmod 700 -- "$dir" || exit 1; '
+      + 'find "$dir" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf -- {} + 2>/dev/null; '
+      + 'run=$(mktemp -d -- "$dir/capture.XXXXXX") || exit 1; '
+      + 'OMASNAP_SCREENSHOT_DIR=$run omasnap --save; '
+      + 'shot=$(find "$run" -maxdepth 1 -type f -name "*.png" -print -quit); '
+      + 'if [ -n "$shot" ]; then out="$dir/Screenshot $(date "+%Y-%m-%d at %H.%M.%S").png"; mv -f -- "$shot" "$out" && printf "%s\n" "$out"; fi; '
+      + 'rm -rf -- "$run"', "sh", root.shotDir]
+    stdout: StdioCollector { id: shot }
+    stderr: StdioCollector {}
+    onExited: function(code) {
+      var path = shot.text.trim()
+      if (done) done(code === 0 && path.startsWith(root.shotDir + "/") ? path : "")
     }
   }
 

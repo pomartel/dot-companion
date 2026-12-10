@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Widgets
+import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -51,6 +53,16 @@ BarWidget {
   property bool settingsOpen: false
   // The menu under the Dot's name: open in ChatGPT, settings.
   property bool menuOpen: false
+  // The menu over the message box, as on chatgpt.com: add photos and files,
+  // take a screenshot. `addChoice` is the row the arrow keys are on.
+  property bool addMenuOpen: false
+  property int addChoice: -1
+  // The desktop's file chooser is open: the panel stays, and lets it have
+  // the keyboard and the pointer.
+  property bool picking: false
+  // A screenshot is being taken: the panel steps aside for it.
+  property bool shooting: false
+  readonly property var attachments: service ? service.attachments : []
 
   // Changes the widget's shell.json entry: a null value takes the setting out.
   function save(values) {
@@ -125,7 +137,7 @@ BarWidget {
   onServiceChanged: if (service) service.registerWidget(root)
   onPanelOpenChanged: {
     if (panelOpen) pet.perform("waving")
-    else { settingsOpen = false; menuOpen = false; petWatching = false }
+    else { settingsOpen = false; menuOpen = false; addMenuOpen = false; petWatching = false }
   }
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
@@ -144,6 +156,9 @@ BarWidget {
       if (!root.service.offline && root.problem === strings.t("offlineSend")) root.problem = ""
     }
     function onReplied() { pet.perform("cheering"); barPet.perform("cheering") }
+    function onAttachmentFailed(problem) {
+      root.problem = problem === "offline" ? strings.t("offlineFile") : problem
+    }
   }
   Component.onCompleted: if (service) service.registerWidget(root)
   Component.onDestruction: {
@@ -178,6 +193,47 @@ BarWidget {
   }
   function isSettingsKey(event) {
     return event.key === Qt.Key_Period && (event.modifiers & Qt.ControlModifier)
+  }
+
+  // The menu over the message box, and what its rows do.
+  function toggleAddMenu() {
+    menuOpen = false
+    addChoice = -1
+    addMenuOpen = !addMenuOpen
+  }
+  function chooseAdd(index) {
+    addMenuOpen = false
+    if (index === 0) pickFiles()
+    else if (index === 1) takeScreenshot()
+  }
+  function pickFiles() {
+    if (!service || picking || attachments.length >= service.attachmentLimit) return
+    problem = ""
+    picking = true
+    service.pickFiles(strings.t("addFiles"), function(paths) {
+      root.picking = false
+      if (paths.length && root.service) root.service.attach(paths, false)
+      if (root.panelOpen) field.forceActiveFocus()
+    })
+  }
+  // The panel closes for the picture, and opens again with it in the box.
+  function takeScreenshot() {
+    if (!service || shooting || attachments.length >= service.attachmentLimit) return
+    problem = ""
+    shooting = true
+    panelOpen = false
+    quiet = false
+    shotDelay.restart()
+  }
+  Timer {
+    id: shotDelay
+    // Long enough for the panel to be gone from what is captured.
+    interval: Style.duration(250) + 100
+    onTriggered: root.service.screenshot(function(path) {
+      root.shooting = false
+      root.openPanel()
+      if (path && root.service) root.service.attach([path], true)
+    })
   }
 
   function openPanel() {
@@ -272,6 +328,7 @@ BarWidget {
   function sendUnseen(text) {
     if (!service) return
     sendingUnseen = true
+    // Files waiting in the box are not sent unseen: they wait for the panel.
     service.send(text, function(error, code) {
       root.sendingUnseen = false
       // Sent: the icon opens its eyes for a moment.
@@ -281,7 +338,7 @@ BarWidget {
       // Nothing on screen says so otherwise: the message waits in the panel.
       if (!root.panelOpen) service.notify(root.problem + " " + strings.t("draftKept"), 8)
       root.openPanel()
-    })
+    }, true)
   }
 
   // Enter and the send button. During a dictation they end it and send what
@@ -302,8 +359,10 @@ BarWidget {
 
   function send() {
     var text = field.text
-    // Offline, the message stays in the box until the network is back.
-    if (!service || service.offline || phase !== "" || !/\S/.test(text)) return
+    // Offline, the message stays in the box until the network is back; it
+    // waits too for its files to be in.
+    if (!service || service.offline || phase !== "" || service.uploading
+        || (!/\S/.test(text) && attachments.length === 0)) return
     problem = ""
     phase = "sending"
     petWatching = false
@@ -349,6 +408,71 @@ BarWidget {
   Timer { id: sentWink; interval: 1500 }
 
   Strings { id: strings; language: String(root.setting("language", "") || "") }
+
+  // The files added show as tiles this size in the message box.
+  readonly property real tileSize: Style.space(64)
+  function fileUrl(path) { return "file://" + String(path).split("/").map(encodeURIComponent).join("/") }
+
+  // chatgpt.com's pictures, drawn in the theme's colors.
+  readonly property var icons: ({
+    plus: "M10 3.328c.375 0 .672.297.672.672v5.328H16c.375 0 .672.297.672.672a.667.667 0 0 1-.672.672h-5.328V16a.667.667 0 0 1-.672.672.667.667 0 0 1-.672-.672v-5.328H4A.667.667 0 0 1 3.328 10c0-.375.297-.672.672-.672h5.328V4c0-.375.297-.672.672-.672",
+    paperclip: "M6.138 10.163V4.5c0-1.8 1.4-3.187 3.2-3.187 1.812 0 3.212 1.4 3.212 3.212v5.638c0 2.575-1.975 4.525-4.55 4.525-2.562 0-4.525-1.963-4.525-4.525V5.838c0-.3.237-.525.525-.525a.52.52 0 0 1 .525.525v4.325c0 1.987 1.487 3.475 3.475 3.475 2 0 3.5-1.488 3.5-3.475V4.525c0-1.225-.937-2.162-2.162-2.162s-2.15.925-2.15 2.137v5.663c0 .475.35.812.812.812a.79.79 0 0 0 .813-.812V5.838c0-.3.224-.525.524-.525a.52.52 0 0 1 .526.525v4.325c0 1.05-.813 1.862-1.863 1.862a1.836 1.836 0 0 1-1.862-1.862",
+    camera: "M8 5.475A2.93 2.93 0 0 1 10.925 8.4 2.93 2.93 0 0 1 8 11.325 2.93 2.93 0 0 1 5.075 8.4 2.93 2.93 0 0 1 8 5.475m0 1.05A1.87 1.87 0 0 0 6.125 8.4c0 1.038.838 1.875 1.875 1.875A1.87 1.87 0 0 0 9.875 8.4 1.87 1.87 0 0 0 8 6.525M9.425 1.888c.763 0 1.45.462 1.738 1.175l.187.5h.788a2.387 2.387 0 0 1 2.387 2.387v5.6a2.387 2.387 0 0 1-2.387 2.388H3.875a2.38 2.38 0 0 1-2.387-2.4l.025-5.6A2.385 2.385 0 0 1 3.9 3.563h.75l.2-.5a1.84 1.84 0 0 1 1.725-1.176zm-2.85 1.05c-.337 0-.637.2-.75.512l-.3.725a.68.68 0 0 1-.637.438H3.9c-.737 0-1.337.587-1.337 1.337l-.025 5.587c0 .75.6 1.35 1.337 1.35h8.263c.737 0 1.337-.6 1.337-1.337v-5.6c0-.738-.6-1.338-1.337-1.338h-1.026a.68.68 0 0 1-.637-.437l-.3-.725a.79.79 0 0 0-.75-.513z",
+    document: "M9.5 1.813c.675 0 1.313.262 1.788.737l1.5 1.488c.474.474.737 1.124.737 1.787v5.837c0 1.4-1.125 2.525-2.525 2.525H5a2.52 2.52 0 0 1-2.525-2.524V4.337c0-1.4 1.125-2.524 2.525-2.524zM5 2.863a1.47 1.47 0 0 0-1.475 1.475v7.325c0 .812.663 1.475 1.475 1.475h6c.813 0 1.475-.663 1.475-1.475v-4.8h-1.812A1.857 1.857 0 0 1 8.813 5V2.863zM9.863 5c0 .45.362.813.8.813h1.812a1.5 1.5 0 0 0-.437-1.025l-1.488-1.5a1.5 1.5 0 0 0-.687-.388z",
+    xmark: "M10.963 4.3a.506.506 0 0 1 .737 0c.213.2.213.538 0 .738L8.738 8l2.962 2.963c.213.2.213.537 0 .737a.506.506 0 0 1-.737 0L8 8.738 5.038 11.7a.506.506 0 0 1-.738 0 .506.506 0 0 1 0-.737L7.263 8 4.3 5.038a.506.506 0 0 1 0-.738.506.506 0 0 1 .737 0L8 7.263z"
+  })
+
+  // One of those pictures, `size` wide, from its `box`-wide square.
+  component Glyph: Item {
+    id: glyph
+    property string path: ""
+    property color tint: "black"
+    property real size: 16
+    property real box: 16
+    width: size
+    height: size
+    Shape {
+      width: glyph.box
+      height: glyph.box
+      anchors.centerIn: parent
+      scale: glyph.size / glyph.box
+      preferredRendererType: Shape.CurveRenderer
+      ShapePath {
+        fillColor: glyph.tint
+        fillRule: ShapePath.OddEvenFill
+        strokeWidth: -1
+        PathSvg { path: glyph.path }
+      }
+    }
+  }
+
+  // A file still going in: a faint ring, a quarter of it turning.
+  component Spinner: Shape {
+    id: spinner
+    property bool running: false
+    width: Style.space(18)
+    height: width
+    preferredRendererType: Shape.CurveRenderer
+    RotationAnimator on rotation {
+      running: spinner.running
+      from: 0; to: 360
+      duration: 800
+      loops: Animation.Infinite
+    }
+    ShapePath {
+      strokeColor: Util.alpha(Commons.Color.popups.text, 0.25)
+      strokeWidth: Style.space(2)
+      fillColor: "transparent"
+      PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: 0; sweepAngle: 360 }
+    }
+    ShapePath {
+      strokeColor: Commons.Color.popups.text
+      strokeWidth: Style.space(2)
+      fillColor: "transparent"
+      capStyle: ShapePath.RoundCap
+      PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: -90; sweepAngle: 90 }
+    }
+  }
 
   WidgetButton {
     id: button
@@ -454,7 +578,7 @@ BarWidget {
     owner: root
     open: root.panelOpen
     focusTarget: field
-    yielding: root.quiet
+    yielding: root.quiet || root.picking
     contentWidth: panel.fittedContentWidth(Style.space(root.panelWidth))
     contentHeight: panel.fittedContentHeight(column.implicitHeight - topTrim, Style.space(root.panelHeight))
     // The header starts at the top of the card, without its padding.
@@ -595,6 +719,7 @@ BarWidget {
       // The conversation runs under the message box, which floats over its
       // bottom: the messages show around the box as they scroll.
       Item {
+        id: talk
         // What the conversation and the box show for, read from what they
         // depend on: an item's `visible` follows its parent's too.
         readonly property bool talking: root.messages.length > 0 && !root.settingsOpen
@@ -630,24 +755,178 @@ BarWidget {
           color: Commons.Color.popups.background
         }
 
-        // The message box as chatgpt.com draws it: a pill holding the text and a
-        // round button to send.
+        // The message box as chatgpt.com draws it: a pill holding a button to
+        // add files, the text and a round button to send. With files added,
+        // it grows: their tiles on top, the text under them, the buttons
+        // along the bottom.
         Rectangle {
           id: composer
           z: 1
           anchors.bottom: parent.bottom
           visible: parent.writing
           readonly property real buttonSize: Style.space(26)
+          readonly property real pad: Style.space(5)
+          readonly property bool expanded: root.attachments.length > 0
           width: parent.width
-          height: Math.max(field.implicitHeight, buttonSize + Style.space(5) * 2)
+          height: expanded ? tray.y + tray.height + field.implicitHeight + buttonSize + pad
+            : Math.max(field.implicitHeight, buttonSize + pad * 2)
           radius: Math.min(height / 2, Style.space(19))
           color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
 
+          // The files added, in a row of tiles that scrolls sideways: an
+          // image shows itself, a file its name.
+          ListView {
+            id: tray
+            visible: composer.expanded
+            x: Style.space(9)
+            y: Style.space(7)
+            width: parent.width - x * 2
+            height: composer.expanded ? root.tileSize + Style.space(2) : 0
+            orientation: ListView.Horizontal
+            spacing: Style.space(8)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.attachments
+
+            delegate: Item {
+              id: tile
+              required property var modelData
+              readonly property bool pictured: modelData.image && thumb.status !== Image.Error
+              width: root.tileSize + Style.space(2)
+              height: tray.height
+              HoverHandler { id: tileHover }
+
+              ClippingRectangle {
+                id: face
+                y: Style.space(2)
+                width: root.tileSize
+                height: width
+                radius: Style.space(12)
+                color: Commons.Color.popups.background
+
+                Image {
+                  id: thumb
+                  anchors.fill: parent
+                  visible: tile.pictured
+                  source: tile.modelData.image ? root.fileUrl(tile.modelData.path) : ""
+                  sourceSize.width: Math.ceil(root.tileSize * 2)
+                  fillMode: Image.PreserveAspectCrop
+                  asynchronous: true
+                }
+
+                // A file: a page, and its name along the bottom.
+                Glyph {
+                  visible: !tile.pictured
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  y: Math.round(parent.height * 0.3 - height / 2)
+                  size: Style.space(16)
+                  tint: Commons.Color.popups.text
+                  path: root.icons.document
+                }
+                Text {
+                  visible: !tile.pictured
+                  x: Style.space(7)
+                  width: parent.width - x * 2
+                  anchors.bottom: parent.bottom
+                  anchors.bottomMargin: Style.space(7)
+                  elide: Text.ElideMiddle
+                  textFormat: Text.PlainText
+                  text: tile.modelData.name
+                  color: Commons.Color.popups.text
+                  font.family: Qt.application.font.family
+                  font.pixelSize: Style.font.caption
+                }
+
+                // Still going in: dimmed, with a spinner.
+                Rectangle {
+                  anchors.fill: parent
+                  visible: tile.modelData.state === "uploading"
+                  color: Util.alpha(Commons.Color.popups.background, 0.55)
+                  Spinner { anchors.centerIn: parent; running: parent.visible }
+                }
+              }
+
+              // Its edge, stronger under the pointer.
+              Rectangle {
+                y: face.y
+                width: face.width
+                height: face.height
+                radius: face.radius
+                color: tileHover.hovered ? Util.alpha(Commons.Color.popups.text, 0.05) : "transparent"
+                border.width: 1
+                border.color: Util.alpha(Commons.Color.popups.text, tileHover.hovered ? 0.25 : 0.12)
+              }
+
+              // A little round button on its corner takes it out.
+              Rectangle {
+                x: face.width - width + Style.space(2)
+                y: 0
+                width: Style.space(16)
+                height: width
+                radius: width / 2
+                color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.16)
+                opacity: tileHover.hovered ? 1 : 0
+                Glyph {
+                  anchors.centerIn: parent
+                  size: Style.space(12)
+                  tint: Commons.Color.popups.text
+                  path: root.icons.xmark
+                }
+                MouseArea {
+                  anchors.fill: parent
+                  enabled: parent.opacity > 0
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    root.engage()
+                    if (root.service) root.service.detach(tile.modelData.key)
+                    field.forceActiveFocus()
+                  }
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: strings.t("removeFile").arg(tile.modelData.name)
+              }
+            }
+          }
+
+          // The "+" opens the menu of what can be added.
+          Rectangle {
+            id: plusButton
+            x: composer.pad
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: composer.pad
+            width: composer.buttonSize
+            height: width
+            radius: width / 2
+            color: plusArea.containsMouse || root.addMenuOpen
+              ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent"
+            Glyph {
+              anchors.centerIn: parent
+              size: Style.space(18)
+              box: 20
+              tint: Commons.Color.popups.text
+              path: root.icons.plus
+            }
+            MouseArea {
+              id: plusArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                root.engage()
+                root.toggleAddMenu()
+                field.forceActiveFocus()
+              }
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: strings.t("addMore")
+          }
+
           TextArea {
             id: field
-            anchors.left: parent.left
-            anchors.right: sendButton.left
-            anchors.verticalCenter: parent.verticalCenter
+            x: composer.expanded ? 0 : plusButton.x + plusButton.width
+            y: composer.expanded ? tray.y + tray.height : Math.round((composer.height - height) / 2)
+            width: (composer.expanded ? composer.width : sendButton.x) - x
+            height: implicitHeight
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             readOnly: root.phase === "sending"
@@ -659,7 +938,7 @@ BarWidget {
             selectedTextColor: Commons.Color.popups.text
             font.family: Qt.application.font.family
             font.pixelSize: Style.font.subtitle
-            leftPadding: Style.space(14)
+            leftPadding: composer.expanded ? Style.space(14) : Style.space(6)
             rightPadding: Style.space(6)
             topPadding: Style.space(8)
             bottomPadding: Style.space(8)
@@ -675,6 +954,26 @@ BarWidget {
               function onQuietChanged() { field.cursorVisible = !root.quiet && field.activeFocus }
             }
             Keys.onPressed: function(event) {
+              // The menu of what can be added takes the arrows, Enter and
+              // Escape while it is open.
+              if (root.addMenuOpen) {
+                if (event.key === Qt.Key_Escape) {
+                  root.addMenuOpen = false
+                  event.accepted = true
+                  return
+                }
+                if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+                  root.addChoice = event.key === Qt.Key_Down ? (root.addChoice + 1) % 2
+                    : root.addChoice <= 0 ? 1 : root.addChoice - 1
+                  event.accepted = true
+                  return
+                }
+                if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.addChoice >= 0) {
+                  root.chooseAdd(root.addChoice)
+                  event.accepted = true
+                  return
+                }
+              }
               if (root.isSettingsKey(event)) {
                 root.engage()
                 root.toggleSettings()
@@ -700,9 +999,11 @@ BarWidget {
           Rectangle {
             id: sendButton
             // During a dictation it ends it and sends what was said.
-            // Offline, it stays off otherwise.
+            // Offline, or while files are still going in, it stays off
+            // otherwise.
             readonly property bool ready: root.phase === "recording"
-              || (root.phase === "" && /\S/.test(field.text) && !(root.service && root.service.offline))
+              || (root.phase === "" && (/\S/.test(field.text) || root.attachments.length > 0)
+                && !(root.service && (root.service.offline || root.service.uploading)))
             anchors.right: parent.right
             anchors.rightMargin: Style.space(5)
             anchors.bottom: parent.bottom
@@ -952,16 +1253,88 @@ BarWidget {
       }
     }
 
-    // A click anywhere else closes the menu.
+    // A click anywhere else closes the menus.
     MouseArea {
       z: 2
-      visible: root.menuOpen
+      visible: root.menuOpen || root.addMenuOpen
       x: -panel.padding
       y: column.y
       width: parent.width + panel.padding * 2
       height: parent.height + panel.padding * 2
       acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onPressed: root.menuOpen = false
+      onPressed: { root.menuOpen = false; root.addMenuOpen = false }
+    }
+
+    // Over the message box, as chatgpt.com opens it from its "+": what can
+    // be added to the message.
+    Rectangle {
+      id: addMenu
+      z: 3
+      visible: root.addMenuOpen
+      x: column.x
+      y: column.y + talk.y + composer.y - height - Style.space(6)
+      width: column.width
+      height: addColumn.implicitHeight + Style.space(6) * 2
+      radius: Style.space(16)
+      color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.14)
+      border.width: 1
+      border.color: Util.alpha(Commons.Color.popups.text, 0.15)
+
+      Column {
+        id: addColumn
+        x: Style.space(6)
+        y: Style.space(6)
+        width: parent.width - x * 2
+        Text {
+          leftPadding: Style.space(8)
+          topPadding: Style.space(3)
+          bottomPadding: Style.space(3)
+          textFormat: Text.PlainText
+          text: strings.t("add")
+          color: root.faint
+          font.family: Qt.application.font.family
+          font.pixelSize: Style.font.bodySmall
+        }
+        Repeater {
+          model: [{icon: root.icons.paperclip, label: strings.t("addFiles")},
+            {icon: root.icons.camera, label: strings.t("screenshot")}]
+          Rectangle {
+            id: addRow
+            required property var modelData
+            required property int index
+            width: addColumn.width
+            height: Style.space(32)
+            radius: Style.space(10)
+            color: root.addChoice === index ? Util.alpha(Commons.Color.popups.text, 0.1) : "transparent"
+            Row {
+              x: Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(10)
+              Glyph {
+                anchors.verticalCenter: parent.verticalCenter
+                size: Style.space(16)
+                tint: Commons.Color.popups.text
+                path: addRow.modelData.icon
+              }
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: addRow.modelData.label
+                color: Commons.Color.popups.text
+                font.family: Qt.application.font.family
+                font.pixelSize: Style.font.body
+              }
+            }
+            MouseArea {
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onEntered: root.addChoice = addRow.index
+              onClicked: root.chooseAdd(addRow.index)
+            }
+          }
+        }
+      }
     }
 
     BorderSurface {
