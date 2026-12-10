@@ -2,6 +2,37 @@
 
 var ID = /^[a-zA-Z0-9_~-]+$/
 
+// The six reactions ChatGPT offers first, in its order.
+var REACTIONS = ["❤️", "👍", "👎", "‼️", "😂", "✅"]
+
+// The reactions to a message, checked: the Dot's first, then the user's, one
+// each, among the six.
+function reactions(list) {
+  var dot = "", mine = ""
+  if (Array.isArray(list)) for (var i = 0; i < list.length; i++) {
+    var r = list[i]
+    if (!r || REACTIONS.indexOf(r.emoji) < 0) continue
+    if (r.mine === true) mine = mine || r.emoji
+    else dot = dot || r.emoji
+  }
+  var out = []
+  if (dot) out.push({emoji: dot, mine: false})
+  if (mine) out.push({emoji: mine, mine: true})
+  return out
+}
+
+// The reactions of `list` with the user's set to `emoji`, or taken back for "".
+function withMine(list, emoji) {
+  var out = (list || []).filter(function(r) { return !r.mine })
+  if (emoji) out.push({emoji: emoji, mine: true})
+  return out
+}
+
+// A mark that tells two states of a message's reactions apart.
+function reactionSig(list) {
+  return (list || []).map(function(r) { return (r.mine ? "+" : "") + r.emoji }).join(" ")
+}
+
 // What came with a message, checked: images the script downloaded, files and
 // calls to name, links to open. Nothing else gets through.
 function attachments(list, room) {
@@ -44,9 +75,12 @@ function parse(text) {
     var item = data.items[i]
     if (!item || !ID.test(String(item.id)) || typeof item.text !== "string") continue
     var files = attachments(item.files, data.room)
-    // `sig` tells two states of what came with a message apart.
+    var reacted = reactions(item.reactions)
+    // `sig` tells two states of what came with a message apart, `rsig` two
+    // states of its reactions.
     items.push({id: String(item.id), dot: item.dot === true, at: String(item.at || "").slice(0, 40),
-      text: item.text.slice(0, 8000), files: files, sig: files.length ? JSON.stringify(files) : ""})
+      text: item.text.slice(0, 8000), files: files, sig: files.length ? JSON.stringify(files) : "",
+      reactions: reacted, rsig: reactionSig(reacted)})
   }
   var name = typeof data.name === "string" ? data.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 40) : ""
   var avatar = typeof data.avatar === "string" && new RegExp("^/[^\\s?#%]*/pomartel\\.dot-companion/rooms/" + data.room + "/avatar$").test(data.avatar) ? data.avatar : ""
@@ -89,7 +123,7 @@ function merge(store, items, cap) {
   for (i = 0; i < items.length; i++) {
     var known = byId[items[i].id]
     if (known && known.text === items[i].text && known.at === items[i].at && known.dot === items[i].dot
-        && (known.sig || "") === (items[i].sig || "")) continue
+        && (known.sig || "") === (items[i].sig || "") && (known.rsig || "") === (items[i].rsig || "")) continue
     byId[items[i].id] = items[i]
     changed = true
   }

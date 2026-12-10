@@ -8,6 +8,9 @@
 #                                   ones before the message BEFORE; without
 #                                   ROOM, also the Dot's name, its avatar and
 #                                   the frames that animate it
+#   dot.sh react ROOM MESSAGE EMOJI react to a message with one of the six
+#                                   reactions, in place of the one there was
+#   dot.sh unreact ROOM MESSAGE     take back the reaction to a message
 #   dot.sh check                    verify the connection
 # Exits with 3 when Codex is not signed in to ChatGPT.
 set +x
@@ -323,7 +326,7 @@ if [[ ${1:-} == context ]]; then
   jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
   exit
 fi
-case ${1:-} in messages|check|send|send-receipt) read_session || stop $? 'Cannot read the Codex session.' ;; esac
+case ${1:-} in messages|check|send|send-receipt|react|unreact) read_session || stop $? 'Cannot read the Codex session.' ;; esac
 
 # In the background, after a read: a search that failed is tried again the
 # next day rather than the next week.
@@ -361,6 +364,9 @@ case ${1:-} in
       select(.deleted_at == null and (.id | type == "string" and test($id))) |
       .id as $mid | (.content.text // "" | tostring | .[:8000]) as $text |
       {id, dot: (.account_user_id == $dot), at: (.created_at | tostring | .[:40]),
+        # One reaction a member, the Dot or the user.
+        reactions: [(.reactions // {}) | objects | to_entries[] | select(.value | type == "string") |
+          {emoji: (.value | .[:8]), mine: (.key != $dot)}][:4],
         text: ($text | gsub($picture; "")),
         # An image in the text, written ![name](https://…), shows as one sent.
         files: ([[$text | match($picture; "g")][:4] | to_entries[] |
@@ -414,8 +420,20 @@ case ${1:-} in
     omarchy-shell pomartel.dot-companion sent </dev/null >/dev/null 2>&1 &
     printf '%s\n' 'Message sent to the Dot.'
     ;;
+  react|unreact)
+    room=${2:-} message_id=${3:-}
+    [[ $room =~ $id_pattern && $message_id =~ $id_pattern ]] || fail 'Give a conversation and a message.'
+    url="$api/messaging/rooms/$room/messages/$message_id/reactions"
+    if [[ $1 == react ]]; then
+      case ${4:-} in '❤️'|'👍'|'👎'|'‼️'|'😂'|'✅') ;; *) fail 'Give one of ❤️ 👍 👎 ‼️ 😂 ✅.' ;; esac
+      request_body=$(jq -cn --arg reaction "$4" '{reaction: $reaction}')
+      request "$url" >/dev/null || stop $? 'The reaction was not saved.'
+    else
+      request --request DELETE "$url" >/dev/null || stop $? 'The reaction was not taken back.'
+    fi
+    ;;
   *)
-    printf '%s\n' "Usage: ${0##*/} send [--room ROOM] TEXT | send - | messages | check" >&2
+    printf '%s\n' "Usage: ${0##*/} send [--room ROOM] TEXT | send - | messages | react ROOM MESSAGE EMOJI | unreact ROOM MESSAGE | check" >&2
     exit 2
     ;;
 esac

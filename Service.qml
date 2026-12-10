@@ -90,6 +90,48 @@ Item {
     process.running = true
   }
 
+  // The user's reactions on their way, by message: the emoji, or "" for one
+  // taken back. They show at once, and stay over what a read brings until
+  // ChatGPT has them.
+  property var reacting: ({})
+  property var reactionQueue: []
+
+  function react(mid, emoji) {
+    if (!room || !Model.ID.test(String(mid)) || (emoji && Model.REACTIONS.indexOf(emoji) < 0)) return
+    var next = Object.assign({}, reacting)
+    next[mid] = emoji
+    reacting = next
+    messages = withReacting(messages)
+    reactionQueue = reactionQueue.filter(function(r) { return r.mid !== mid }).concat([{mid: mid, emoji: emoji}])
+    nextReaction()
+  }
+
+  function nextReaction() {
+    if (reactor.running || !reactionQueue.length) return
+    var job = reactionQueue[0]
+    reactionQueue = reactionQueue.slice(1)
+    reactor.mid = job.mid
+    reactor.emoji = job.emoji
+    reactor.generation = generation
+    reactor.command = job.emoji ? [script, "react", room, job.mid, job.emoji] : [script, "unreact", room, job.mid]
+    reactor.running = true
+  }
+
+  // `list` with the reactions on their way in place of those read.
+  function withReacting(list) {
+    if (!Object.keys(reacting).length) return list
+    var changed = false
+    var out = list.map(function(m) {
+      if (!(m.id in reacting)) return m
+      var mine = Model.withMine(m.reactions, reacting[m.id])
+      var rsig = Model.reactionSig(mine)
+      if (rsig === (m.rsig || "")) return m
+      changed = true
+      return Object.assign({}, m, {reactions: mine, rsig: rsig})
+    })
+    return changed ? out : list
+  }
+
   // Messages on their way: shown at once, faded, until the conversation read
   // again holds them.
   property var pending: []
@@ -299,6 +341,7 @@ Item {
         return false
       })
     }
+    merged = withReacting(merged)
     var changed = held || merged !== messages
     if (changed) messages = pending.length ? merged.concat(pending) : merged
     if (changed || data.presence || !loaded) keep()
@@ -342,6 +385,8 @@ Item {
     pet = ""
     messages = []
     pending = []
+    reacting = ({})
+    reactionQueue = []
     sentIds = []
     loaded = false
     restored = false
@@ -492,6 +537,31 @@ Item {
       }
       if (code === 0) root.sent()
       if (done) done(root.problem(code, sendError.text), code)
+    }
+  }
+
+  Process {
+    id: reactor
+    property int generation: 0
+    property string mid: ""
+    property string emoji: ""
+    environment: ({DOT_COMPANION_ACCOUNT: root.account})
+    stdout: StdioCollector {}
+    stderr: StdioCollector { id: reactError }
+    onExited: function(code) {
+      if (generation === root.generation) {
+        // Done or not, a read now shows what ChatGPT holds; a newer choice
+        // for the same message still waits its turn.
+        if (!root.reactionQueue.some(function(r) { return r.mid === mid })) {
+          var next = Object.assign({}, root.reacting)
+          delete next[mid]
+          root.reacting = next
+        }
+        if (code === 5) root.wentOffline()
+        else if (code !== 0) root.notify(root.problem(code, reactError.text), 6)
+        root.refresh(true)
+      }
+      Qt.callLater(root.nextReaction)
     }
   }
 

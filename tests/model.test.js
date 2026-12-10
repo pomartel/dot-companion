@@ -88,4 +88,12 @@ assert.strictEqual(Model.latest(history, {window, items: history.slice(1)}, 600)
 assert.strictEqual(Model.latest(history, {window, items: [history[1],history[3]]}, 600).map(x => x.id).join(), "a,b,d")
 assert.strictEqual(Model.latest(history, {window: {...window, deleted:["b"]}, items: [history[2],history[3]]}, 600).map(x => x.id).join(), "a,c,d")
 assert.strictEqual(Model.latest(history, {window: {oldest:"",full:false}, items: []}, 600).length, 0)
+// Reactions: the six only, one for the Dot then one for the user.
+assert.strictEqual(JSON.stringify(Model.reactions([{emoji: "😂", mine: true}, {emoji: "🦄", mine: false}, {emoji: "👍", mine: false}, {emoji: "❤️", mine: true}])),
+  '[{"emoji":"👍","mine":false},{"emoji":"😂","mine":true}]')
+assert.strictEqual(Model.reactionSig(Model.withMine([{emoji: "👍", mine: false}, {emoji: "😂", mine: true}], "✅")), "👍 +✅")
+assert.strictEqual(Model.reactionSig(Model.withMine([{emoji: "😂", mine: true}], "")), "")
+const reacted = Model.parse(JSON.stringify({room: "r", member: "d", items: [{id: "x", text: "t", reactions: [{emoji: "‼️", mine: true}]}]}))
+assert.strictEqual(reacted.items[0].rsig, "+‼️")
+assert.notStrictEqual(Model.merge(reacted.items, [Object.assign({}, reacted.items[0], {rsig: ""})], 10), reacted.items)
 console.log("ok")

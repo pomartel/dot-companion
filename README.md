@@ -4,6 +4,9 @@ Read your ChatGPT Dot’s conversation, write or dictate a message, and see its
 reply from the Omarchy bar.
 
 - View messages, inline images, links, file names and call durations.
+- See reactions on the corner of each message, and react with ChatGPT's six:
+  point at a message and click the button beside it. Click your own reaction
+  to take it back.
 - See when the Dot is paused, and three dots while it prepares a reply. If its
   avatar is a Codex pet, it waves when the panel opens and animates while
   listening, waiting for a reply or celebrating. Once the pointer has been
@@ -197,7 +200,9 @@ ChatGPT server.
 
 From the plugin directory, run `./dot.sh check` to verify the real connection
 or `./dot.sh messages` to read the latest page as JSON. Both are read-only
-with respect to the conversation. `./dot.sh send "hello"` sends a real message.
+with respect to the conversation. `./dot.sh send "hello"` sends a real message,
+and `./dot.sh react ROOM MESSAGE 👍` or `./dot.sh unreact ROOM MESSAGE` changes a
+real reaction.
 
 ## License
 

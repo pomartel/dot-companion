@@ -4,7 +4,9 @@ import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import QtQuick.Shapes
 import "Markup.js" as Markup
+import "Model.js" as Model
 
 // The conversation as a scrolling list that draws only the messages in view.
 // It opens on its newest message and stays there as messages arrive; scrolled
@@ -51,6 +53,9 @@ ListView {
   // Messages read like the web app's, in the desktop's font, not the bar's.
   readonly property string textFamily: Qt.application.font.family
   readonly property color dotFill: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
+  // Reactions sit in a round badge on the top corner of a message, as on
+  // chatgpt.com.
+  readonly property real badgeSize: Style.space(24)
 
   function date(at) { return new Date(String(at).replace(/(\.\d{3})\d+/, "$1")) }
 
@@ -95,7 +100,7 @@ ListView {
   function row(message, previous) {
     var timed = !previous || gap(previous.at, message.at) >= 900000
     return {mid: message.id, dot: message.dot, html: Markup.render(message.text, true),
-      stampAt: timed ? message.at : "", sig: message.sig || "",
+      stampAt: timed ? message.at : "", sig: message.sig || "", reacts: message.rsig || "",
       lead: !previous ? 0 : timed ? 1 : previous.dot === message.dot ? 2 : 3}
   }
 
@@ -127,7 +132,7 @@ ListView {
       }
       var known = rows.get(i)
       if (known.html !== next.html || known.stampAt !== next.stampAt || known.lead !== next.lead
-          || known.sig !== next.sig || known.dot !== next.dot) rows.set(i, next)
+          || known.sig !== next.sig || known.reacts !== next.reacts || known.dot !== next.dot) rows.set(i, next)
     }
     if (held) {
       for (i = 0; i < rows.count && rows.get(i).mid !== held.mid; i++) ;
@@ -272,7 +277,30 @@ ListView {
     required property string html
     required property string stampAt
     required property string sig
+    required property string reacts
     required property int lead
+    // Its reactions, the Dot's then the user's: "+" marks the user's.
+    readonly property var reactions: reacts === "" ? [] : reacts.split(" ").map(function(r) {
+      return {emoji: r.replace(/^\+/, ""), mine: r.charAt(0) === "+"}
+    })
+    readonly property string mine: {
+      var own = reactions.filter(function(r) { return r.mine })
+      return own.length ? own[0].emoji : ""
+    }
+    // A message still on its way has no ID to react to.
+    readonly property bool reactable: Model.ID.test(mid) && root.service !== null
+    // The six reactions are offered above the message.
+    property bool picking: false
+    readonly property bool pointed: entryHover.hovered || pickerHovered
+    property bool pickerHovered: false
+    onPointedChanged: if (pointed) closing.stop(); else closing.restart()
+    Timer { id: closing; interval: 400; onTriggered: entry.picking = false }
+    function react(emoji) {
+      picking = false
+      if (root.service) root.service.react(mid, emoji === mine ? "" : emoji)
+    }
+    z: picking ? 10 : 0
+    HoverHandler { id: entryHover }
     // Reading `sig` has this looked up again when what came with it changes.
     readonly property var attached: sig !== "" && root.files[mid] ? root.files[mid] : []
     readonly property real room: Math.floor(width * 0.86)
@@ -282,7 +310,8 @@ ListView {
     // A row drawn, or grown, changes what the reply measures.
     onHeightChanged: if (root.replyOnly) Qt.callLater(root.measureReply)
     Component.onCompleted: if (root.replyOnly) Qt.callLater(root.measureReply)
-    topPadding: lead === 0 ? 0 : lead === 1 ? Style.space(14) : lead === 2 ? Style.space(5) : Style.space(10)
+    topPadding: (lead === 0 ? 0 : lead === 1 ? Style.space(14) : lead === 2 ? Style.space(5) : Style.space(10))
+      + (reactions.length ? Math.round(root.badgeSize * 0.6) : 0)
     spacing: Style.space(6)
 
     Text {
@@ -302,6 +331,7 @@ ListView {
       Item {
         id: piece
         required property var modelData
+        required property int index
         readonly property bool pictured: modelData.kind === "image" && picture.status !== Image.Error
         // An image keeps its shape, within the bubbles' width and a height.
         readonly property real shape: modelData.w > 0 && modelData.h > 0 ? modelData.h / modelData.w
@@ -364,6 +394,9 @@ ListView {
             else root.service.openFile(piece.modelData.path)
           }
         }
+
+        // A message without text takes its reactions on what came with it.
+        Reactions { message: entry; active: piece.index === 0 && entry.html === "" }
       }
     }
 
@@ -398,6 +431,146 @@ ListView {
           anchors.fill: parent
           acceptedButtons: Qt.NoButton
           cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor
+        }
+      }
+
+      Reactions { message: entry; active: true }
+    }
+  }
+
+  // A reaction, drawn by the system's emoji font.
+  component Glyph: Text {
+    property string emoji: ""
+    text: emoji
+    textFormat: Text.PlainText
+    horizontalAlignment: Text.AlignHCenter
+    verticalAlignment: Text.AlignVCenter
+    font.family: "Noto Color Emoji"
+  }
+
+  // On a message: its reactions in badges over its top corner, the Dot's
+  // grey, the user's in the accent color. Pointed at, the message has
+  // ChatGPT's button beside it, centred on it, that opens the six under the
+  // pointer. A click on the user's own badge takes it back.
+  component Reactions: Item {
+    id: reactions
+    required property Item message
+    property bool active: true
+    readonly property bool dotSide: message.dot
+    anchors.fill: parent
+    z: 5
+    visible: active
+
+    Row {
+      id: badges
+      x: reactions.dotSide ? reactions.width - width + root.badgeSize / 2 - Style.space(4)
+        : -root.badgeSize / 2 + Style.space(4)
+      y: -root.badgeSize + Style.space(7)
+      spacing: -Style.space(7)
+      layoutDirection: reactions.dotSide ? Qt.LeftToRight : Qt.RightToLeft
+      Repeater {
+        model: reactions.message.reactions
+        Rectangle {
+          id: badge
+          required property var modelData
+          width: root.badgeSize
+          height: width
+          radius: width / 2
+          color: modelData.mine ? Commons.Color.accent : root.dotFill
+          border.width: Style.space(2)
+          border.color: Commons.Color.popups.background
+          Glyph {
+            anchors.centerIn: parent
+            emoji: badge.modelData.emoji
+            font.pixelSize: Math.round(root.badgeSize * 0.5)
+          }
+          MouseArea {
+            anchors.fill: parent
+            enabled: badge.modelData.mine && reactions.message.reactable
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: reactions.message.react(badge.modelData.emoji)
+          }
+        }
+      }
+    }
+
+    // ChatGPT's button: a face with a plus, beside the message.
+    Rectangle {
+      id: offer
+      readonly property bool shown: reactions.message.reactable && (reactions.message.pointed || reactions.message.picking)
+      x: reactions.dotSide ? reactions.width + Style.space(9) : -width - Style.space(9)
+      y: (reactions.height - height) / 2
+      width: Style.space(28)
+      height: width
+      radius: width / 2
+      color: offerArea.containsMouse || reactions.message.picking ? root.dotFill : "transparent"
+      opacity: shown ? 1 : 0
+      visible: opacity > 0
+      Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
+      Shape {
+        anchors.centerIn: parent
+        width: 16
+        height: 16
+        scale: Style.space(16) / 16
+        preferredRendererType: Shape.CurveRenderer
+        ShapePath {
+          fillColor: offerArea.containsMouse || reactions.message.picking ? Commons.Color.popups.text : Commons.Color.muted
+          strokeWidth: -1
+          PathSvg { path: "M8 1.475c.288 0 .525.238.525.525A.53.53 0 0 1 8 2.525 5.473 5.473 0 0 0 2.525 8 5.473 5.473 0 0 0 8 13.475 5.473 5.473 0 0 0 13.475 8c0-.287.238-.525.525-.525s.525.238.525.525A6.53 6.53 0 0 1 8 14.525 6.53 6.53 0 0 1 1.475 8 6.53 6.53 0 0 1 8 1.475M9.85 9.313a.53.53 0 0 1 .725-.188c.25.15.338.463.188.713A3.19 3.19 0 0 1 8 11.438a3.19 3.19 0 0 1-2.763-1.6.516.516 0 0 1 .188-.713.53.53 0 0 1 .725.188A2.11 2.11 0 0 0 8 10.387c.787 0 1.487-.425 1.85-1.075M6.3 5.3c.275.05.45.275.525.413a1.36 1.36 0 0 1 0 1.237c-.087.162-.3.425-.662.425s-.575-.263-.663-.425a1.46 1.46 0 0 1 0-1.238c.088-.162.3-.425.663-.425zM9.963 5.3c.287.05.45.275.537.413a1.463 1.463 0 0 1 0 1.237c-.087.162-.3.425-.662.425s-.575-.263-.663-.425a1.355 1.355 0 0 1 0-1.237c.088-.163.3-.425.663-.425zM12.663.813c.3 0 .524.237.524.525v1.475h1.476c.3 0 .524.237.524.524a.52.52 0 0 1-.524.525h-1.476v1.475a.52.52 0 0 1-.524.526.53.53 0 0 1-.526-.525V3.863h-1.475a.53.53 0 0 1-.525-.525c0-.288.238-.525.525-.525h1.475V1.338c0-.288.238-.525.525-.525" }
+        }
+      }
+      MouseArea {
+        id: offerArea
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: reactions.message.picking = !reactions.message.picking
+      }
+    }
+
+    // The six in a pill under the button, its edge on the button's, as
+    // ChatGPT opens them; over it when the list has no room below.
+    Rectangle {
+      id: picker
+      readonly property point origin: reactions.mapToItem(root, offer.x, offer.y)
+      readonly property bool over: origin.y + offer.height + Style.space(9) + height > root.height - root.bottomInset
+      visible: reactions.message.picking
+      x: Math.max(-reactions.mapToItem(root, 0, 0).x, Math.min(offer.x - Style.space(8),
+        root.width - reactions.mapToItem(root, 0, 0).x - width))
+      y: over ? offer.y - height - Style.space(9) : offer.y + offer.height + Style.space(9)
+      width: choices.width + Style.space(6) * 2
+      height: Style.space(48)
+      radius: height / 2
+      color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.14)
+      border.width: 1
+      border.color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.22)
+      HoverHandler { onHoveredChanged: reactions.message.pickerHovered = hovered }
+      Row {
+        id: choices
+        anchors.centerIn: parent
+        Repeater {
+          model: Model.REACTIONS
+          Rectangle {
+            id: choice
+            required property string modelData
+            readonly property bool chosen: modelData === reactions.message.mine
+            width: Style.space(36)
+            height: width
+            radius: width / 2
+            color: chosen ? Commons.Color.accent : choiceArea.containsMouse ? root.dotFill : "transparent"
+            Glyph {
+              anchors.centerIn: parent
+              emoji: choice.modelData
+              font.pixelSize: Style.space(20)
+            }
+            MouseArea {
+              id: choiceArea
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: reactions.message.react(choice.modelData)
+            }
+          }
         }
       }
     }
