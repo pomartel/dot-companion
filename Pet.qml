@@ -33,11 +33,13 @@ Item {
     return figure ? Math.min(1, Math.sqrt(112 * 175 / (figure[0] * figure[1]))) : 1
   }
   // The direction it looks in, 0 up and on clockwise by sixteenths, as
-  // chatgpt.com has it; -1 while it does something else.
+  // chatgpt.com has it; -1 while it does something else, or the point is
+  // further than lookRange.
   readonly property int gazeFrame: {
     if (!gazes || !looking || act !== "" || mood !== "idle") return -1
     var dx = lookAt.x - width / 2, dy = lookAt.y - height / 2
-    if (Math.sqrt(dx * dx + dy * dy) <= 1) return -1
+    var distance = Math.sqrt(dx * dx + dy * dy)
+    if (distance <= 1 || distance > lookRange) return -1
     return Math.round(((Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360) / 22.5) % 16
   }
   // Within lookRange of its centre it leans, the more the further aside the
