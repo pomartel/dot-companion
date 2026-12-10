@@ -21,6 +21,8 @@ ln -s "$repo" "$work/config/Dot"
 cp "$repo/tests/PanelTest.qml" "$work/config/shell.qml"
 mkdir -p "$XDG_CACHE_HOME/pomartel.dot-companion"
 printf '%s\n' '{"account":"prior-login","room":"old","member":"dot","items":[{"id":"old","text":"old"}]}' >"$XDG_CACHE_HOME/pomartel.dot-companion/conversation.json"
+mkdir -p "$XDG_STATE_HOME/pomartel.dot-companion"
+printf '%s\n' '{"account":"prior-login","room":"old","member":"dot","text":"private draft"}' >"$XDG_STATE_HOME/pomartel.dot-companion/draft.json"
 printf '%s\n' '{"tokens":{"account_id":"A","access_token":"fixture"}}' >"$CODEX_HOME/auth.json"
 
 # Delay an older page past logout. Newly posted messages appear on the next
@@ -40,6 +42,7 @@ case ${*: -1} in
     jq -nc --arg a "$account" '{items:[{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}]}' ;;
   */rooms/"$account"/messages)
     body=$(cat <&3)
+    if [[ $(jq -r .content.text <<<"$body") == "Retry this draft" ]]; then exit 6; fi
     jq -r .content.text <<<"$body" >>"$XDG_RUNTIME_DIR/sent"
     jq -c '.content.attachments // empty' <<<"$body" >>"$XDG_RUNTIME_DIR/attached"
     jq -c '{request_id,id:("sent-"+.request_id)}' <<<"$body" ;;
@@ -82,4 +85,11 @@ export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME=''
 if ! timeout 45s qs -p "$work/config" --no-color >"$work/qs.log" 2>&1 || ! grep -q 'PANEL TEST PASSED' "$work/qs.log"; then
   cat "$work/qs.log"; exit 1
 fi
+cp "$XDG_RUNTIME_DIR/sent" "$work/sent-before-restart"
+rm "$XDG_CACHE_HOME/pomartel.dot-companion/conversation.json"
+if ! DOT_COMPANION_TEST_RESTART=1 timeout 15s qs -p "$work/config" --no-color >"$work/qs.log" 2>&1 \
+    || ! grep -q 'DRAFT RESTART TEST PASSED' "$work/qs.log"; then
+  cat "$work/qs.log"; exit 1
+fi
+cmp "$XDG_RUNTIME_DIR/sent" "$work/sent-before-restart"
 echo 'Panel tests passed.'

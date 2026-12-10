@@ -10,6 +10,7 @@ ShellRoot {
   Dot.Service { id: service }
   FileView { id: auth; path: Quickshell.env("CODEX_HOME") + "/auth.json"; atomicWrites: true; blockWrites: true }
   FileView { id: cache; path: service.cacheDir + "/conversation.json"; blockAllReads: true }
+  FileView { id: draftFile; path: service.draftPath; blockAllReads: true; printErrors: false }
   FileView { id: requests; path: Quickshell.env("XDG_RUNTIME_DIR") + "/requests"; blockAllReads: true; printErrors: false }
   FileView { id: reactions; path: Quickshell.env("XDG_RUNTIME_DIR") + "/reactions"; blockAllReads: true; printErrors: false }
   FileView { id: dictation; path: Quickshell.env("XDG_RUNTIME_DIR") + "/dictation"; blockAllReads: true; printErrors: false }
@@ -71,6 +72,11 @@ ShellRoot {
     return message ? message.rsig : "missing"
   }
   function said(file, what) { file.reload(); return file.text().split("\n").filter(function(l) { return l === what }).length }
+  function savedDraft() {
+    draftFile.reload()
+    var raw = draftFile.text()
+    return raw ? JSON.parse(raw).text : ""
+  }
   function readPage(ids) {
     service.apply(0, JSON.stringify({room:"A", member:"dot", window:{full:false, oldest:""},
       items:ids.map(function(id) { return {id:id, dot:false, at:"2026-01-01T00:00:00Z", text:"same"} })}))
@@ -84,16 +90,33 @@ ShellRoot {
   property string requestLog
   property double closedAt
   property var anchor
+  readonly property string restartDraft: "Brouillon après redémarrage\nDeuxième ligne."
 
   Timer {
     property int step: 0
     interval: 150; running: true; repeat: true
     onTriggered: {
       try {
+        if (Quickshell.env("DOT_COMPANION_TEST_RESTART") === "1") {
+          if (!service.account) return
+          if (step === 0) {
+            check(!service.room && !service.draft, "Restored the draft before matching its conversation")
+            widget.open()
+            for (var child of widget.data) if ("focusTarget" in child) test.panel = child
+            step++
+            return
+          }
+          if (!service.loaded) return
+          check(panel.focusTarget.text === restartDraft && savedDraft() === restartDraft, "Restart lost the draft text")
+          console.log("DRAFT RESTART TEST PASSED")
+          Qt.quit()
+          return
+        }
         switch (step) {
         case 0:
           if (!service.account) return
           check(!service.messages.length, "Restored another account's disk cache")
+          check(!service.draft && !savedDraft(), "Restored another account's draft")
           widget.open()
           for (var child of widget.data) if ("focusTarget" in child) test.panel = child
           test.field = panel.focusTarget
@@ -111,10 +134,13 @@ ShellRoot {
           check(panel.contentHeight === heightBefore, "Short conversation changed height in settings")
           widget.settingsOpen = false
           field.text = "same"
+          check(savedDraft() === "same", "Draft was not saved as it was written")
           widget.submit()
+          check(!field.text && savedDraft() === "same", "Sending discarded the draft before confirmation")
           break
         case 3:
           if (widget.phase !== "" || !service.pending[0]?.serverId) return
+          check(!savedDraft(), "A confirmed send left a draft on disk")
           test.firstReceipt = service.pending[0].serverId
           field.text = "same"
           widget.submit()
@@ -151,6 +177,7 @@ ShellRoot {
           cache.reload()
           check(!service.messages.length && !field.visible && !field.text && !service.name, "Signed-out panel retained private data")
           check(!cache.text().trim(), "Signed-out cache retained the prior account")
+          check(!savedDraft(), "Signed out with a draft still on disk")
           auth.setText('{"tokens":{"account_id":"B","access_token":"fixture"}}')
           break
         case 7:
@@ -176,7 +203,9 @@ ShellRoot {
           field.text = "while offline"
           widget.send()
           check(widget.phase === "" && field.text === "while offline" && !service.pending.length, "Sent while offline")
+          check(savedDraft() === "while offline", "Offline draft was not kept on disk")
           field.text = ""
+          check(!savedDraft(), "Erasing a draft left it on disk")
           widget.problem = widget.failure("x", 5)
           service.offline = false
           check(widget.problem === "", "Offline send error outlived the outage")
@@ -262,7 +291,8 @@ ShellRoot {
           if (widget.phase !== "" || said(sent, "Hello dictated") < 1) return
           check(field.text === "", "A dictated message stayed in the box once sent")
           // Escape during a dictation: what lands is dropped, and the panel
-          // closes.
+          // closes with the previous draft intact.
+          field.text = "Already written"
           widget.dictate()
           widget.cancelDictation()
           check(widget.phase === "landing" && widget.dropped, "A cancelled dictation was not dropped")
@@ -273,7 +303,9 @@ ShellRoot {
           break
         case 13:
           if (widget.phase !== "") return
-          check(!widget.panelOpen && field.text === "" && !said(sent, "dropped"), "A cancelled dictation was kept or sent")
+          check(!widget.panelOpen && field.text === "Already written" && savedDraft() === "Already written"
+            && !said(sent, "dropped"), "A cancelled dictation changed the draft or went out")
+          field.clear()
           // The panel closed: the dictation goes out unseen.
           widget.dictate()
           check(widget.headless && widget.listening && !widget.panelOpen, "A dictation with the panel closed opened it")
@@ -389,12 +421,25 @@ ShellRoot {
             "The files did not move to the message")
           break
         case 24:
-          if (widget.phase !== "" || service.pending.some(function(m) { return !m.serverId })) return
+          if (widget.phase !== "" || service.room !== "B" || service.pending.some(function(m) { return !m.serverId })) return
           attached.reload()
           check(attached.text().trim() === '[{"type":"file","file_id":"CalpicoFile_t"}]', "Sent files: " + attached.text())
           service.attach(["/nowhere/a", "/nowhere/b"], false)
           service.detach(service.attachments[0].key)
           check(service.attachments.length === 1 && service.attachments[0].path === "/nowhere/b", "A file was not taken out")
+          service.detach(service.attachments[0].key)
+          field.text = "Retry this draft"
+          widget.submit()
+          break
+        case 25:
+          if (widget.phase !== "") return
+          check(widget.problem && field.text === "Retry this draft" && savedDraft() === "Retry this draft",
+            "A failed send lost its draft")
+          service.apply(0, JSON.stringify({room:"new-room", member:"dot", items:[]}))
+          check(!field.text && !savedDraft(), "A different conversation inherited the draft")
+          service.apply(0, JSON.stringify({room:"B", member:"dot", items:[]}))
+          field.text = restartDraft
+          check(savedDraft() === restartDraft, "The draft is missing before restart")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break

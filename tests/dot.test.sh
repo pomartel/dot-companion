@@ -7,6 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin" "$work/codex"
 export PATH=$work/bin:$PATH CODEX_HOME=$work/codex XDG_CACHE_HOME=$work/cache LOG=$work/log STATUS=$work/status
+export XDG_STATE_HOME=$work/state
 export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted POSTED=$work/posted FORM=$work/form
 
 cat >"$work/bin/curl" <<'STUB'

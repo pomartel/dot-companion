@@ -43,10 +43,11 @@ omarchy plugin remove pomartel.dot-companion
 
 This disables the plugin and deletes its folder. Then
 remove any bindings you added for it in `~/.config/hypr/bindings.lua`, and
-its cached conversation and images:
+its cached conversation, images and saved draft:
 
 ```sh
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/pomartel.dot-companion"
+rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/pomartel.dot-companion"
 ```
 
 The Codex sign-in and your conversation on chatgpt.com are left as they are.
@@ -77,6 +78,11 @@ Click the bar icon to open the conversation.
 Your outgoing bubble appears immediately, dimmed while the conversation
 refreshes. Two messages with the same text are confirmed independently, using
 the message IDs returned by ChatGPT. If the send fails, the panel restores the text for editing.
+
+The text in the message box comes back after a restart, for the same ChatGPT
+account and conversation. The plugin clears the saved text when you erase it
+or ChatGPT confirms the send. Review any text restored after an interrupted
+send before trying again.
 
 Scroll up to load earlier messages. A timestamp appears above the first message
 and after a gap of at least 15 minutes. “Today” and “Yesterday” follow the panel
@@ -199,6 +205,9 @@ messages in plain text, tagged with the local Codex account identity. The panel
 checks that identity before restoring the cache. Signing out or switching
 accounts clears the previous conversation and draft. A session ChatGPT
 refuses, or one that cannot be renewed while offline, keeps the conversation.
+`$XDG_STATE_HOME/pomartel.dot-companion/draft.json` (normally under
+`~/.local/state`) holds the draft text in a directory accessible only to the
+local user. Switching conversations clears it as well.
 Older, untagged caches are rebuilt on the next read, and the shared `files/`
 and `avatar` of older versions are removed.
 

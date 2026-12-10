@@ -134,7 +134,15 @@ BarWidget {
   property string problem: ""
   readonly property bool signedOut: service !== null && service.signedOut
 
-  onServiceChanged: if (service) service.registerWidget(root)
+  function loadDraft() {
+    var text = service ? service.draft : ""
+    if (field.text !== text) field.text = text
+  }
+
+  onServiceChanged: {
+    if (service) service.registerWidget(root)
+    Qt.callLater(root.loadDraft)
+  }
   onPanelOpenChanged: {
     if (panelOpen) pet.perform("waving")
     else { settingsOpen = false; menuOpen = false; addMenuOpen = false; petWatching = false }
@@ -142,6 +150,7 @@ BarWidget {
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
     target: root.service
+    function onDraftChanged() { root.loadDraft() }
     function onConversationCleared() {
       field.clear()
       catcher.clear()
@@ -316,10 +325,11 @@ BarWidget {
       catcher.text = ""
       if (!drop && /\S/.test(text)) sendUnseen(text)
     } else if (drop) {
-      field.text = ""
+      loadDraft()
       close()
-    } else if (go && /\S/.test(text)) {
-      send()
+    } else {
+      if (service) service.setDraft(text)
+      if (go && /\S/.test(text)) send()
     }
   }
 
@@ -333,7 +343,7 @@ BarWidget {
       root.sendingUnseen = false
       // Sent: the icon opens its eyes for a moment.
       if (!error) { sentWink.restart(); return }
-      field.text = text
+      field.text = /\S/.test(field.text) ? field.text + "\n\n" + text : text
       root.problem = root.failure(error, code)
       // Nothing on screen says so otherwise: the message waits in the panel.
       if (!root.panelOpen) service.notify(root.problem + " " + strings.t("draftKept"), 8)
@@ -368,13 +378,13 @@ BarWidget {
     petWatching = false
     // The message shows in the conversation at once; the box gets it back
     // should it not go out.
-    field.text = ""
     service.send(text, function(error, code) {
       root.phase = ""
       if (!error) return
       root.problem = root.failure(error, code)
       if (field.text === "") field.text = text
     })
+    if (phase === "sending") field.clear()
   }
 
   Timer {
@@ -943,7 +953,11 @@ BarWidget {
             topPadding: Style.space(8)
             bottomPadding: Style.space(8)
             background: null
-            onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
+            onTextChanged: {
+              if (root.phase === "landing") {
+                if (text !== "") landed.restart()
+              } else if (root.service) root.service.setDraft(text)
+            }
             onPressed: root.engage()
             // Opened by a reply, the panel leaves the keyboard where it was:
             // the box has the focus within the panel, but shows no cursor

@@ -70,6 +70,39 @@ Item {
   property var widgets: []
   readonly property string script: decodeURIComponent(Qt.resolvedUrl("dot.sh").toString().replace(/^file:\/\//, ""))
   readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/pomartel.dot-companion"
+  readonly property string draftPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/pomartel.dot-companion/draft.json"
+  property string draft: ""
+
+  function setDraft(text) {
+    if (text === draft) return
+    draft = text
+    keepDraft()
+  }
+
+  function keepDraft() {
+    if (!account || !room || !member) return
+    // The composer clears at once, but a restart before the send's receipt
+    // should leave the text available for review.
+    var text = draft
+    if (!/\S/.test(text) && sender.generation === generation) text = sender.draftText
+    var saved = /\S/.test(text) ? JSON.stringify({account: account, room: room, member: member, text: text}) + "\n" : ""
+    if (draftStore.text() !== saved) draftStore.setText(saved)
+  }
+
+  function restoreDraft() {
+    var raw = draftStore.text()
+    if (raw) {
+      var saved = null
+      try { saved = JSON.parse(raw) } catch (_) {}
+      if (!account || !saved || saved.account !== account || typeof saved.text !== "string"
+          || !Model.ID.test(saved.room || "") || !Model.ID.test(saved.member || "")) {
+        draftStore.setText("")
+      } else if (room && saved.room === room && saved.member === member && !draft) {
+        draft = saved.text
+      }
+    }
+    keepDraft()
+  }
 
   function registerWidget(widget) { if (widgets.indexOf(widget) < 0) widgets = widgets.concat([widget]) }
   function unregisterWidget(widget) { widgets = widgets.filter(function(w) { return w !== widget }) }
@@ -253,6 +286,7 @@ Item {
     messages = messages.concat([item])
     if (!bare) attachments = []
     sender.generation = generation
+    sender.draftText = bare ? "" : String(text)
     sender.item = item
     sender.carried = carried
     sender.done = done
@@ -412,9 +446,11 @@ Item {
     if (!data) { profileAt = 0; return }
     if (!account) return
     if (room && (data.room !== room || data.member !== member)) clearConversation()
+    var firstRead = !room
     signedOut = false
     room = data.room
     member = data.member
+    if (firstRead) restoreDraft()
     if (data.presence) {
       name = data.name
       avatar = data.avatar
@@ -520,6 +556,8 @@ Item {
     pausedUntil = 0
     patience.stop()
     store.setText("")
+    draft = ""
+    draftStore.setText("")
     conversationCleared()
   }
 
@@ -565,7 +603,10 @@ Item {
       var changed = next !== root.account
       if (initialized && changed) root.clearConversation()
       root.account = next
-      if (!initialized) root.restore()
+      if (!initialized) {
+        root.restore()
+        root.restoreDraft()
+      }
       if (changed || !initialized) root.signedOut = !next
       initialized = true
       var wanted = refreshAfter || (changed && root.widgets.some(function(w) { return w.panelOpen }))
@@ -590,6 +631,16 @@ Item {
     id: store
     path: root.cacheDir + "/conversation.json"
     blockLoading: true
+    atomicWrites: true
+    blockWrites: true
+    printErrors: false
+  }
+
+  FileView {
+    id: draftStore
+    path: root.draftPath
+    preload: false
+    blockAllReads: true
     atomicWrites: true
     blockWrites: true
     printErrors: false
@@ -633,6 +684,7 @@ Item {
     property var item: null
     property var carried: []
     property string input: ""
+    property string draftText: ""
     stdinEnabled: true
     onStarted: { write(input); input = ""; stdinEnabled = false }
     stdout: StdioCollector { id: receipt }
@@ -643,6 +695,7 @@ Item {
       var files = carried
       item = null
       carried = []
+      draftText = ""
       if (generation !== root.generation) return
       // Not sent, the files go back to the box with the text, ahead of any
       // added since.
@@ -655,6 +708,7 @@ Item {
       if (code === 3 || code === 4) {
         root.apply(code, "")
         if (code === 3 && done) done(root.problem(code, sendError.text), code)
+        root.keepDraft()
         return
       }
       if (code === 5) root.wentOffline()
@@ -665,6 +719,7 @@ Item {
       }
       if (code === 0) root.sent()
       if (done) done(root.problem(code, sendError.text), code)
+      root.keepDraft()
     }
   }
 
