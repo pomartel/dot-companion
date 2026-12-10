@@ -3,13 +3,15 @@ import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
 
-// After the Dot in the ChatGPT iPhone widget: a puffy cloud of eight round
-// lobes in one color, its two smiling eyes cut out high and wide apart.
+// A round cloud with two closed eyes, in one color. Awake, the eyes turn over.
 Item {
   id: root
   property color color: Commons.Color.foreground
+  property bool awake: false
 
-  readonly property string cloud: "M153.24 80A38 38 0 0 1 131.79 131.79A38 38 0 0 1 80 153.24A38 38 0 0 1 28.21 131.79A38 38 0 0 1 6.76 80A38 38 0 0 1 28.21 28.21A38 38 0 0 1 80 6.76A38 38 0 0 1 131.79 28.21A38 38 0 0 1 153.24 80ZM32.67 62A21.5 21.5 0 0 1 71.43 57.93A7.5 7.5 0 0 1 58.57 65.65A6.5 6.5 0 0 0 46.85 66.88A7.5 7.5 0 0 1 32.67 62ZM88.57 54.93A21.5 21.5 0 0 1 127.33 59A7.5 7.5 0 0 1 113.15 63.88A6.5 6.5 0 0 0 101.43 62.65A7.5 7.5 0 0 1 88.57 54.93Z"
+  readonly property string cloud: "M101.4 30.3A27 27 0 0 1 131.7 60.6A27 27 0 0 1 131.7 103.4A27 27 0 0 1 101.4 133.7A27 27 0 0 1 58.6 133.7A27 27 0 0 1 28.3 103.4A27 27 0 0 1 28.3 60.6A27 27 0 0 1 58.6 30.3A27 27 0 0 1 101.4 30.3Z"
+  readonly property string closedEyes: "M38 70A19 19 0 0 0 76 70L65 70A8 8 0 0 1 49 70ZM84 70A19 19 0 0 0 122 70L111 70A8 8 0 0 1 95 70Z"
+  readonly property string openEyes: "M38 89A19 19 0 0 1 76 89L65 89A8 8 0 0 0 49 89ZM84 89A19 19 0 0 1 122 89L111 89A8 8 0 0 0 95 89Z"
   implicitWidth: Style.bar.iconCanvas
   implicitHeight: Style.bar.iconCanvas
 
@@ -22,7 +24,7 @@ Item {
       fillColor: root.color
       strokeWidth: -1
       fillRule: ShapePath.OddEvenFill
-      PathSvg { path: root.cloud }
+      PathSvg { path: root.cloud + (root.awake ? root.openEyes : root.closedEyes) }
     }
   }
 }
