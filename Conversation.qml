@@ -56,6 +56,11 @@ ListView {
   // Reactions sit in a round badge on the top corner of a message, as on
   // chatgpt.com.
   readonly property real badgeSize: Style.space(24)
+  // A light theme takes ChatGPT's light pictures.
+  readonly property bool lightTheme: {
+    var c = Commons.Color.popups.background
+    return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.5
+  }
   // ChatGPT's pictures of the reactions, read as files like the messages' images.
   readonly property string glyphs: "file://" + decodeURIComponent(Qt.resolvedUrl("reactions/").toString().replace(/^[a-z]+:\/\//, ""))
 
@@ -485,7 +490,10 @@ ListView {
           width: root.badgeSize
           height: width
           radius: width / 2
-          color: modelData.mine ? Commons.Color.accent : root.dotFill
+          // ChatGPT's pictures here are white in both themes: in a light
+          // one, the Dot's badge is dark enough to hold them.
+          color: modelData.mine ? Commons.Color.accent
+            : root.lightTheme ? Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.45) : root.dotFill
           border.width: Style.space(2)
           border.color: Commons.Color.popups.background
           Glyph {
@@ -591,7 +599,7 @@ ListView {
               anchors.centerIn: parent
               width: Style.space(22)
               height: width
-              source: root.glyphs + "color/" + Model.GLYPHS[choice.modelData] + ".png"
+              source: root.glyphs + (root.lightTheme ? "color-light/" : "color/") + Model.GLYPHS[choice.modelData] + ".png"
               sourceSize.width: 96
               sourceSize.height: 96
               smooth: true
