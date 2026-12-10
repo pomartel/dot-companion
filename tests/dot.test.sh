@@ -30,7 +30,9 @@ if [[ $url == */oauth/token ]]; then
   cat "$RENEWED"
   exit 0
 fi
-if [[ -n $output && $url == */assets/fireball-spritesheet-v5.*.webp ]]; then
+# Codex has no sheet for the owl.
+if [[ $url == */codex/pets/v1/hoots-* ]]; then exit 22; fi
+if [[ -n $output && $url == */assets/@(fireball|hoots)-spritesheet-v*.webp ]]; then
   # The header of a WebP as large as chatgpt.com's sheets: 1536 by 2288.
   printf 'RIFF\x1a\x00\x00\x00WEBPVP8L\x0d\x00\x00\x00\x2f\xff\xc5\x3b\x02\x00\x00\x00\x00\x00' >"$output"
   exit 0
@@ -46,7 +48,7 @@ if [[ -n $output ]]; then
   exit 0
 fi
 case $url in
-  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"fireball"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
+  */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"'"${PET:-fireball}"'"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   */messages\?*) body='{"items":[
     {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello"}},
@@ -62,7 +64,7 @@ case $url in
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
   */messages) body=$(jq -c '{request_id, id: "sent1"}' </dev/fd/3) ;;
   https://chatgpt.com/) body='<script src="/cdn/assets/x/assets/1.a.js"></script><script src="/cdn/assets/x/assets/2.b.js"></script><script src="/cdn/assets/../evil.js"></script>' ;;
-  */assets/2.b.js) body='d={fireball:c.p+"assets/fireball-spritesheet-v5.864d94523f.webp",hoots:c.p+"assets/hoots-spritesheet-v8.52075ad356.webp"}' ;;
+  */assets/2.b.js) body='d={fireball:c.p+"assets/fireball-spritesheet-v5.864d94523f.webp",hoots:c.p+"assets/hoots-spritesheet-v8.52075ad356.webp",rocky:c.p+"assets/rocky-spritesheet-v5.03e1d8b0f2.webp"}' ;;
   *) body='{}' ;;
 esac
 printf '%s\n%s' "$body" "$status"
@@ -132,9 +134,13 @@ check "the script that named it is read first next time" "https://chatgpt.com/cd
 run messages
 check "a read prefers chatgpt.com's sheet once found, and looks no more that week" \
   "$work/cache/pomartel.dot-companion/pet-fireball.gaze.webp 1" "$(jq -r .pet <<<"$out") $(wc -l <"$work/spawned")"
-check "a sheet of another size is not kept" 1 "$("$dot" gaze hoots; echo $?)"
-check "a pet unknown to chatgpt.com is looked for again the next day" 1 \
-  "$(find "$work/cache/pomartel.dot-companion/pet-hoots.gaze.checked" -mtime +5 | wc -l)"
+check "a sheet of another size is not kept" 1 "$("$dot" gaze rocky; echo $?)"
+check "a sheet not found is looked for again the next day" 1 \
+  "$(find "$work/cache/pomartel.dot-companion/pet-rocky.gaze.checked" -mtime +5 | wc -l)"
+: >"$work/spawned"
+PET=hoots run messages
+check "a pet Codex has no sheet for gets chatgpt.com's at once" \
+  "$work/cache/pomartel.dot-companion/pet-hoots.gaze.webp 0" "$(jq -r .pet <<<"$out") $(wc -l <"$work/spawned")"
 check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/rooms/room1/files/att1")"
 check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/rooms/room1/files" -name att5 | wc -l)"
 check "how the Dot is doing" '{"paused":false,"seen":"2026-12-08T23:20:22.262108Z"}' "$(jq -c .presence <<<"$out")"

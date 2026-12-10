@@ -191,24 +191,36 @@ fetch_avatar() {
 # draws, with two more rows where the pet looks around, is preferred once
 # found: it is looked for in the background, once a week.
 fetch_pet() {
-  local pet file gaze checked
+  local pet file gaze checked due=''
   pet=$(jq -r '.pet // ""' <<<"$profile")
   [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 0
+  file=$cache/pet-$pet.webp
   gaze=$cache/pet-$pet.gaze.webp
   checked=$cache/pet-$pet.gaze.checked
-  if [[ -z $(find "$checked" -mmin -10080 2>/dev/null) ]]; then
-    mkdir -p "$cache" && touch -- "$checked" && setsid -f "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true
+  mkdir -p "$cache" || return 0
+  if [[ -z $(find "$checked" -mmin -10080 2>/dev/null) ]] && touch -- "$checked"; then due=1; fi
+  if [[ -f $gaze ]]; then
+    if [[ -n $due ]]; then setsid -f "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true; fi
+    printf '%s\n' "$gaze"
+    return 0
   fi
-  if [[ -f $gaze ]]; then printf '%s\n' "$gaze"; return 0; fi
-  file=$cache/pet-$pet.webp
   if [[ ! -f $file ]]; then
-    mkdir -p "$cache" || return 0
     if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 8388608 \
         --output "$file.$$" -- "https://persistent.oaistatic.com/codex/pets/v1/$pet-spritesheet-v4.webp" </dev/null 2>/dev/null &&
       [[ $(file --brief --mime-type "$file.$$") == image/webp ]]; then
       mv -f -- "$file.$$" "$file"
     else
       rm -f -- "$file.$$"
+    fi
+  fi
+  if [[ -n $due ]]; then
+    if [[ -f $file ]]; then
+      setsid -f "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true
+    else
+      # A pet Codex has no sheet for, the owl among them, is looked for at
+      # once: without it, it would not move until the next read.
+      "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true
+      if [[ -f $gaze ]]; then printf '%s\n' "$gaze"; return 0; fi
     fi
   fi
   if [[ -f $file ]]; then printf '%s\n' "$file"; fi

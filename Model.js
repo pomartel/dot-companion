@@ -50,7 +50,7 @@ function parse(text) {
   }
   var name = typeof data.name === "string" ? data.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 40) : ""
   var avatar = typeof data.avatar === "string" && new RegExp("^/[^\\s?#%]*/pomartel\\.dot-companion/rooms/" + data.room + "/avatar$").test(data.avatar) ? data.avatar : ""
-  var pet = typeof data.pet === "string" && /^\/[^\s?#%]*\/pomartel\.dot-companion\/pet-[a-z0-9-]+\.webp$/.test(data.pet) ? data.pet : ""
+  var pet = typeof data.pet === "string" && /^\/[^\s?#%]*\/pomartel\.dot-companion\/pet-[a-z0-9-]+(\.gaze)?\.webp$/.test(data.pet) ? data.pet : ""
   var presence = null
   if (data.presence && typeof data.presence === "object") {
     var seen = typeof data.presence.seen === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:\d\d)$/.test(data.presence.seen)
