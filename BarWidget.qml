@@ -819,8 +819,13 @@ BarWidget {
                   anchors.fill: parent
                   visible: tile.pictured
                   source: tile.modelData.image ? root.fileUrl(tile.modelData.path) : ""
-                  sourceSize.width: Math.ceil(root.tileSize * 2)
+                  // Read large enough to cover the square on its short side, on
+                  // a screen of up to three pixels a point: a wide one read only
+                  // by its width would come out too low and be blown up.
+                  sourceSize: Qt.size(Math.ceil(root.tileSize * 3), Math.ceil(root.tileSize * 3))
                   fillMode: Image.PreserveAspectCrop
+                  smooth: true
+                  mipmap: true
                   asynchronous: true
                 }
 
