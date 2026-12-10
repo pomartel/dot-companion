@@ -154,8 +154,24 @@ ListView {
   cacheBuffer: Style.space(800)
   model: ListModel { id: rows }
 
-  // The wheel moves the list before this hears of it.
-  WheelScroll { flickable: root; onWheel: Qt.callLater(root.moved) }
+  // The wheel moves the list before this hears of it. Omarchy's WheelScroll
+  // stops short of the margins, which would hide the last message under the
+  // message box; this one runs from the top margin to the bottom one.
+  WheelHandler {
+    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+    target: null
+    onWheel: function(event) {
+      var delta = event.pixelDelta.y * Style.touchpadScrollFactor
+        || event.angleDelta.y / 120 * Style.spacing.popupRowHeight * 3
+      if (delta === 0) { event.accepted = false; return }
+      var top = root.originY - root.topMargin
+      var bottom = Math.max(top, root.originY + root.contentHeight + root.bottomMargin - root.height)
+      var next = Math.max(top, Math.min(bottom, root.contentY - delta))
+      if (next !== root.contentY) root.contentY = next
+      event.accepted = true
+      Qt.callLater(root.moved)
+    }
+  }
 
   // Older messages are on their way.
   Rectangle {
