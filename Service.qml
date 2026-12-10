@@ -76,10 +76,15 @@ Item {
   function setDraft(text) {
     if (text === draft) return
     draft = text
-    keepDraft()
+    draftSave.restart()
   }
 
+  // What waits for the typing to pause goes to disk now: before a send, a
+  // close or the shell going away.
+  function flushDraft() { if (draftSave.running) keepDraft() }
+
   function keepDraft() {
+    draftSave.stop()
     if (!account || !room || !member) return
     // The composer clears at once, but a restart before the send's receipt
     // should leave the text available for review.
@@ -90,11 +95,14 @@ Item {
   }
 
   function restoreDraft() {
+    // A session read that fails for a moment says nothing about the draft:
+    // signing out and switching accounts clear it on their own.
+    if (!account) return
     var raw = draftStore.text()
     if (raw) {
       var saved = null
       try { saved = JSON.parse(raw) } catch (_) {}
-      if (!account || !saved || saved.account !== account || typeof saved.text !== "string"
+      if (!saved || saved.account !== account || typeof saved.text !== "string"
           || !Model.ID.test(saved.room || "") || !Model.ID.test(saved.member || "")) {
         draftStore.setText("")
       } else if (room && saved.room === room && saved.member === member && !draft) {
@@ -287,6 +295,7 @@ Item {
     if (!bare) attachments = []
     sender.generation = generation
     sender.draftText = bare ? "" : String(text)
+    keepDraft()
     sender.item = item
     sender.carried = carried
     sender.done = done
@@ -557,6 +566,7 @@ Item {
     patience.stop()
     store.setText("")
     draft = ""
+    draftSave.stop()
     draftStore.setText("")
     conversationCleared()
   }
@@ -645,6 +655,10 @@ Item {
     blockWrites: true
     printErrors: false
   }
+
+  // The draft is written once the typing pauses, not on every key.
+  Timer { id: draftSave; interval: 500; onTriggered: root.keepDraft() }
+  Component.onDestruction: flushDraft()
 
   // The Dot is not waited on for ever.
   Timer { id: patience; interval: 300000; onTriggered: root.awaitingReply = false }

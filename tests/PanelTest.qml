@@ -73,6 +73,7 @@ ShellRoot {
   }
   function said(file, what) { file.reload(); return file.text().split("\n").filter(function(l) { return l === what }).length }
   function savedDraft() {
+    service.flushDraft()
     draftFile.reload()
     var raw = draftFile.text()
     return raw ? JSON.parse(raw).text : ""
@@ -90,6 +91,7 @@ ShellRoot {
   property string requestLog
   property double closedAt
   property var anchor
+  property string account
   readonly property string restartDraft: "Brouillon après redémarrage\nDeuxième ligne."
 
   Timer {
@@ -134,7 +136,14 @@ ShellRoot {
           check(panel.contentHeight === heightBefore, "Short conversation changed height in settings")
           widget.settingsOpen = false
           field.text = "same"
+          draftFile.reload()
+          check(draftFile.text() === "", "The draft was written before the typing paused")
           check(savedDraft() === "same", "Draft was not saved as it was written")
+          test.account = service.account
+          service.account = ""
+          service.restoreDraft()
+          service.account = test.account
+          check(savedDraft() === "same", "A session that could not be read erased the draft")
           widget.submit()
           check(!field.text && savedDraft() === "same", "Sending discarded the draft before confirmation")
           break

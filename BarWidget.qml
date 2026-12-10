@@ -145,7 +145,10 @@ BarWidget {
   }
   onPanelOpenChanged: {
     if (panelOpen) pet.perform("waving")
-    else { settingsOpen = false; menuOpen = false; addMenuOpen = false; petWatching = false }
+    else {
+      settingsOpen = false; menuOpen = false; addMenuOpen = false; petWatching = false
+      if (service) service.flushDraft()
+    }
   }
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
