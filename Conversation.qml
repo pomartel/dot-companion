@@ -18,10 +18,6 @@ ListView {
   property var service: null
   // The widget's strings, in the language it is set up with.
   property var strings: null
-  // What went wrong, shown over the top of the conversation.
-  property string notice: ""
-  // Where it shows: just under the header.
-  property real noticeTop: topInset + Style.space(4)
   // The bubble whose text is selected: the message box keeps the keyboard,
   // and copies it from there.
   property Item selecting: null
@@ -261,18 +257,29 @@ ListView {
     }
   }
 
-  // What went wrong, or that older messages are on their way, at the top.
-  Notice {
-    readonly property bool loading: root.service !== null && root.service.loadingOlder
+  // Older messages are on their way.
+  Rectangle {
     anchors.horizontalCenter: parent.horizontalCenter
-    y: root.noticeTop
+    y: root.topInset + Style.space(4)
     z: 2
-    maxWidth: root.width - Style.space(16) * 2
     visible: opacity > 0
-    opacity: root.notice !== "" || loading ? 1 : 0
+    opacity: root.service && root.service.loadingOlder ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: Style.duration(150) } }
-    urgent: root.notice !== ""
-    text: root.notice !== "" ? root.notice : root.strings ? root.strings.t("loadingOlder") : ""
+    width: loadingLabel.implicitWidth + Style.space(12) * 2
+    height: loadingLabel.implicitHeight + Style.space(5) * 2
+    radius: height / 2
+    color: Commons.Color.popups.background
+    border.width: 1
+    border.color: root.dotFill
+    Text {
+      id: loadingLabel
+      anchors.centerIn: parent
+      textFormat: Text.PlainText
+      text: root.strings ? root.strings.t("loadingOlder") : ""
+      color: Commons.Color.muted
+      font.family: root.textFamily
+      font.pixelSize: Style.font.caption
+    }
   }
 
   // The conversation as chatgpt.com draws it: the user's messages in the
