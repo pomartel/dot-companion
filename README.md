@@ -16,7 +16,9 @@ interface as the ChatGPT web app, which can change without notice.
 - Omarchy (Quickshell and Hyprland).
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli), signed in with that
-  account (`codex login`). An API key is not enough.
+  account (`codex login`). An API key is not enough. Omarchy does not
+  install it by default: use **Install → AI → CLI**, or
+  `omarchy install ai cli codex`.
 
 ## Install
 
@@ -24,13 +26,14 @@ interface as the ChatGPT web app, which can change without notice.
 omarchy plugin add https://github.com/pomartel/dot-companion.git --enable
 ```
 
-The plugin borrows the ChatGPT session Codex keeps in `auth.json` and renews
+The plugin borrows the ChatGPT session Codex keeps in `auth.json` (in
+`CODEX_HOME`, the Codex account chosen in Omarchy, or `~/.codex`) and renews
 it when it expires. If there is none, the panel offers **Sign in with Codex**.
 A Codex that keeps its session in the system keyring is not supported.
 
 ## Use
 
-Click the bar icon to open the conversation. In the message box, `Enter`
+Click the bar icon to open the conversation; right-click it for the settings. In the message box, `Enter`
 sends, `Shift+Enter` adds a line, `Escape` closes the panel and `Ctrl+.`
 opens the settings.
 
@@ -42,6 +45,7 @@ ChatGPT** and **Settings**.
 
 ```sh
 omarchy-shell pomartel.dot-companion toggle         # open or close the panel
+omarchy-shell pomartel.dot-companion settings       # open or close the settings
 omarchy-shell pomartel.dot-companion dictate        # start, then finish, a dictation
 omarchy-shell pomartel.dot-companion dictateStart   # or start and stop separately
 omarchy-shell pomartel.dot-companion dictateStop
@@ -77,7 +81,7 @@ Change them from the panel, or in the widget entry of
 | `barIcon` | Cloud | `"pet"` shows the Codex pet on the bar |
 | `language` | Automatic | `"en"` or `"fr"` (only in `shell.json`) |
 | `panelWidth` | `380` | 360–1000 |
-| `panelHeight` | `560` | 280–1200, the most the panel grows before scrolling |
+| `panelHeight` | `560` | 280–1200, the maximum height before the conversation scrolls |
 
 ## Privacy
 

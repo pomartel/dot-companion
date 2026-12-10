@@ -18,7 +18,7 @@ ColumnLayout {
   }
 
   // Every control is as wide as the others.
-  readonly property real controlWidth: Style.space(190)
+  readonly property real controlWidth: Style.space(210)
 
   component Heading: Text {
     Layout.fillWidth: true
@@ -133,5 +133,18 @@ ColumnLayout {
         root.widget.save({replyTimeout: value})
       }
     }
+  }
+  // What the duration takes, which depends on where the reply shows.
+  Text {
+    Layout.fillWidth: true
+    Layout.topMargin: -Style.space(4)
+    enabled: root.widget.notifications !== "off"
+    opacity: enabled ? 1 : 0.4
+    wrapMode: Text.Wrap
+    textFormat: Text.PlainText
+    text: root.strings.t(timeout.notifying ? "settingsReplyTimeoutSystem" : "settingsReplyTimeoutPanel")
+    color: root.widget.faint
+    font.family: Style.font.family
+    font.pixelSize: Style.font.bodySmall
   }
 }

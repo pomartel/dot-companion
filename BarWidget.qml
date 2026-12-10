@@ -264,6 +264,15 @@ BarWidget {
     else openPanel()
   }
 
+  // The right click: the panel open on its settings, closed when they show.
+  function toggleSettingsCard() {
+    if (panelOpen && settingsOpen) { close(); return }
+    if (!panelOpen) openPanel()
+    if (!panelOpen) return
+    engage()
+    if (!settingsOpen) toggleSettings()
+  }
+
   // The Dot said `text`: in reply to a message sent from here, or, when not
   // `prompted`, by itself.
   function showReply(text, prompted) {
@@ -499,8 +508,10 @@ BarWidget {
     hasVisualContent: true
     fixedWidth: vertical ? -1 : Style.bar.iconSlot
     fixedHeight: vertical ? Style.bar.iconSlot : -1
+    // A right click goes straight to the settings.
     onPressed: function(mouseButton) {
-      if (mouseButton === Qt.LeftButton || mouseButton === Qt.RightButton) root.toggleCard()
+      if (mouseButton === Qt.LeftButton) root.toggleCard()
+      else if (mouseButton === Qt.RightButton) root.toggleSettingsCard()
     }
 
     Pet {

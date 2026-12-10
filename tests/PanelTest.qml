@@ -136,6 +136,12 @@ ShellRoot {
           check(label.text.includes(" à "), "Existing timestamp did not change language")
           check(panel.contentHeight === heightBefore, "Short conversation changed height in settings")
           widget.settingsOpen = false
+          // A right click on the icon opens the settings, and a second closes the panel.
+          widget.toggleSettingsCard()
+          check(widget.panelOpen && widget.settingsOpen, "A right click did not show the settings")
+          widget.toggleSettingsCard()
+          check(!widget.panelOpen, "A second right click did not close the panel")
+          widget.openPanel()
           field.text = "same"
           draftFile.reload()
           check(draftFile.text() === "", "The draft was written before the typing paused")

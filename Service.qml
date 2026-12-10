@@ -924,6 +924,7 @@ Item {
     function sent(): void { root.sent() }
     function refresh(): void { root.refresh() }
     function toggle(): void { root.toggleCard() }
+    function settings(): void { var w = root.focusedWidget(); if (w) w.toggleSettingsCard() }
     function open(): void { var w = root.focusedWidget(); if (w) w.open() }
     function close(): void { root.widgets.forEach(function(w) { w.close() }) }
     function dictate(): void { var w = root.focusedWidget(); if (w) w.dictate() }
