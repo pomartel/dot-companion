@@ -819,8 +819,8 @@ BarWidget {
       Rectangle {
         id: badge
         anchors.horizontalCenter: parent.horizontalCenter
-        // The badge tucks under a pet's feet.
-        y: header.figure > 0 ? Math.round(header.figure + (pet.shown ? -pet.height * 0.07 : Style.space(2))) : 0
+        // As on chatgpt.com, the badge hides only the soles of a pet's feet.
+        y: header.figure > 0 ? Math.round(header.figure + (pet.shown ? -Style.space(2) : Style.space(2))) : 0
         width: naming.implicitWidth + Style.space(24)
         height: naming.implicitHeight + Style.space(8)
         radius: height / 2
