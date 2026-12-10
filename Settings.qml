@@ -141,6 +141,7 @@ ColumnLayout {
     enabled: root.widget.notifications !== "off"
     opacity: enabled ? 1 : 0.4
     wrapMode: Text.Wrap
+    horizontalAlignment: Text.AlignRight
     textFormat: Text.PlainText
     text: root.strings.t(timeout.notifying ? "settingsReplyTimeoutSystem" : "settingsReplyTimeoutPanel")
     color: root.widget.faint
