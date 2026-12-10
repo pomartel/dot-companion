@@ -551,21 +551,30 @@ ListView {
       }
     }
 
-    // The six in a pill under the button, its edge on the button's, as
-    // ChatGPT opens them; over it when they would be cut off below.
+    // The six in a pill, as ChatGPT opens them: under the button, or over it
+    // when they would be cut off below; reaching toward the message, 8 px
+    // past the button's edge on the far side, or the other way when there is
+    // no room.
     Rectangle {
       id: picker
       // Read again on opening and on scrolling: where the button is in the
       // list, against the bottom of what shows above the message box.
-      readonly property bool over: {
-        if (!reactions.message.picking) return false
-        var top = reactions.mapToItem(root, offer.x, offer.y + root.contentY * 0).y
-        return top + offer.height + Style.space(9) + height > root.height - root.bottomInset
+      readonly property real gap: Style.space(10)
+      readonly property real reach: Style.space(8)
+      // Where the message sits in the list, read again on opening and while
+      // the list scrolls.
+      readonly property point at: {
+        root.contentY
+        return reactions.message.picking ? reactions.mapToItem(root, 0, 0) : Qt.point(0, 0)
       }
+      readonly property bool over: at.y + offer.y + offer.height + gap + height > root.height - root.bottomInset
+      // The pill's left edge in the message's coordinates.
+      readonly property real towardMessage: reactions.dotSide ? offer.x + offer.width + reach - width : offer.x - reach
+      readonly property real awayFromMessage: reactions.dotSide ? offer.x - reach : offer.x + offer.width + reach - width
+      readonly property bool fits: at.x + towardMessage >= 0 && at.x + towardMessage + width <= root.width
       visible: reactions.message.picking
-      x: Math.max(-reactions.mapToItem(root, 0, 0).x, Math.min(offer.x - Style.space(8),
-        root.width - reactions.mapToItem(root, 0, 0).x - width))
-      y: over ? offer.y - height - Style.space(9) : offer.y + offer.height + Style.space(9)
+      x: Math.max(-at.x, Math.min(fits ? towardMessage : awayFromMessage, root.width - at.x - width))
+      y: over ? offer.y - height - gap : offer.y + offer.height + gap
       width: choices.width + Style.space(6) * 2
       height: Style.space(48)
       radius: height / 2
@@ -585,13 +594,17 @@ ListView {
             width: Style.space(36)
             height: width
             radius: width / 2
-            color: chosen ? Commons.Color.accent : choiceArea.containsMouse ? root.dotFill : "transparent"
-            Glyph {
+            color: chosen || choiceArea.containsMouse ? Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.24) : "transparent"
+            // ChatGPT's colored picture of each.
+            Image {
               anchors.centerIn: parent
-              width: Style.space(18)
+              width: Style.space(22)
               height: width
-              emoji: choice.modelData
-              color: choice.chosen ? Commons.Color.popups.background : Commons.Color.popups.text
+              source: root.glyphs + "color/" + Model.GLYPHS[choice.modelData] + ".png"
+              sourceSize.width: 96
+              sourceSize.height: 96
+              smooth: true
+              mipmap: true
             }
             MouseArea {
               id: choiceArea
