@@ -18,7 +18,7 @@ ColumnLayout {
   }
 
   // Every control is as wide as the others.
-  readonly property real controlWidth: Style.space(170)
+  readonly property real controlWidth: Style.space(190)
 
   component Heading: Text {
     Layout.fillWidth: true

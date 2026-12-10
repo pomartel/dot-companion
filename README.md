@@ -111,16 +111,15 @@ for eight seconds when the Dot sends a new message.
 ## How it reads the conversation
 
 Opening the panel refreshes the conversation. While open, it checks every five
-seconds. With the panel closed and notifications off, it waits until you open
-the panel again. Otherwise, after a send, it checks for replies for up to five minutes, every two
-seconds in the first minute and every five seconds thereafter. With
-notifications set to **Replies**, it stops as soon as you write to the Dot from
-the web or your phone before it answers, since its next message answers that
-one. With
-notifications set to **All**, it also checks once a minute with the panel
-closed, so messages the Dot sends by itself show up. Failed reads can delay the
-next attempt. Otherwise, messages from the web or phone appear the next time
-you open the panel.
+seconds. With the panel closed and **Notify me of** set to **Nothing**, it waits
+until you open the panel again. Otherwise, after a send, it checks for replies
+for up to five minutes, every two seconds in the first minute and every five
+seconds thereafter. Set to **Replies to the plugin**, it stops as soon as you
+write to the Dot from the web or your phone before it answers, since its next
+message answers that one. Set to **All messages**, it also checks once a minute
+with the panel closed, so messages the Dot sends by itself show up. Failed
+reads can delay the next attempt. Otherwise, messages from the web or phone
+appear the next time you open the panel.
 
 Without a network, the panel keeps the conversation it has and shows
 **Offline** beside the Dot’s name. It tries again after 5 seconds, then waits
