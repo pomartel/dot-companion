@@ -117,7 +117,7 @@ seconds in the first minute and every five seconds thereafter. With
 notifications set to **Replies**, it stops as soon as you write to the Dot from
 the web or your phone before it answers, since its next message answers that
 one. With
-notifications set to **Always**, it also checks once a minute with the panel
+notifications set to **All**, it also checks once a minute with the panel
 closed, so messages the Dot sends by itself show up. Failed reads can delay the
 next attempt. Otherwise, messages from the web or phone appear the next time
 you open the panel.
