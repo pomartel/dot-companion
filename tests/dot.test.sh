@@ -53,6 +53,8 @@ fi
 case $url in
   */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"'"${PET:-fireball}"'"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"'"${DOT_ROOM:-room1}"'","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
+  # A send whose answer was lost is found in the conversation by its request.
+  */messages\?limit=10) body=$(jq -c '{items: [{id: "found1", request_id: (if env.LOST == "yes" then .request_id else "other" end)}]}' "$POSTED") ;;
   */messages\?*) body='{"items":[
     {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello\n\n![A bear](<https://pics.test/bear.jpg>)"},
       "reactions":{"me":"👍","dot1":"❤️","x":5}},
@@ -66,7 +68,8 @@ case $url in
       {"attachment_id":"att4","type":"call","duration_ms":93040},
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
-  */messages) tee "$POSTED" </dev/fd/3 >/dev/null; body=$(jq -c '{request_id, id: "sent1"}' "$POSTED") ;;
+  */messages) tee "$POSTED" </dev/fd/3 >/dev/null; body=$(jq -c '{request_id, id: "sent1"}' "$POSTED")
+    if [[ ${LOST:-} ]]; then body='{}'; fi ;;
   */files) body='{"id":"CalpicoFile_abc","file_id":"CalpicoFile_abc","status":"UPLOADED"}' ;;
   */reactions)
     if [[ $method == POST ]]; then printf '%s %s\n' "$method" "$(cat /dev/fd/3)"; else echo "$method"; fi >>"$REACTED"
@@ -214,6 +217,10 @@ check "the message names its files" '[{"type":"file","file_id":"CalpicoFile_abc"
   "$(jq -c .content.attachments "$work/posted")"
 run send --room room1 hello
 check "a message without files names none" null "$(jq -c .content.attachments "$work/posted")"
+LOST=yes run send-receipt --room room1 --attach CalpicoFile_abc hello
+check "a send whose answer was lost is found in the conversation" '0 {"id":"found1","room":"room1"} 2' "$rc $out $(requests)"
+LOST=no run send-receipt --room room1 hello
+check "a send not found in the conversation" "1 4" "$rc $(requests)"
 run send --room room1 --attach 'bad id' hello
 check "a bad file id" "1 0" "$rc $(requests)"
 

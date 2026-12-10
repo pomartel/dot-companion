@@ -108,8 +108,9 @@ unreached() {
 # holds and a renewed one too, 5 without a network, 1 for any other failure.
 request_body=''
 request_form=()
+request_time=15
 request() {
-  local reply try time=15
+  local reply try time=$request_time
   local -a body=()
   if [[ -n $request_body ]]; then body=(--header 'Content-Type: application/json' --data-binary @/dev/fd/3); fi
   if ((${#request_form[@]})); then body=("${request_form[@]}"); time=300; fi
@@ -452,11 +453,29 @@ case ${1:-} in
       {content: ({text: .} + if $ARGS.positional | length > 0
         then {attachments: [$ARGS.positional[] | {type: "file", file_id: .}]} else {} end),
         request_id: $id, idempotency_token: $id}' "${attached[@]}")
-    response=$(request "$api/messaging/rooms/$room/messages") ||
-      stop $? 'Sending was not confirmed. Check the conversation before trying again.'
-    sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
-      select(.request_id == $id) | .id | strings | select(test($pattern))' <<<"$response") ||
-      fail 'Sending was not confirmed. Check the conversation before trying again.'
+    # ChatGPT takes longer over a message that carries files.
+    if ((${#attached[@]})); then request_time=90; fi
+    sent_id=''
+    if response=$(request "$api/messaging/rooms/$room/messages"); then
+      sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
+        select(.request_id == $id) | .id | strings | select(test($pattern))' <<<"$response") || sent_id=''
+    else
+      code=$?
+      # Never sent, or sent without a session: nothing to look for.
+      if ((code != 1)); then stop "$code" 'Sending was not confirmed. Check the conversation before trying again.'; fi
+    fi
+    # No answer, or not the one expected: the message may have gone out all
+    # the same. The conversation says so, as its messages keep the request's
+    # ID; a message still on its way is given a few seconds.
+    request_body='' request_time=15
+    for wait in 0 2 4; do
+      [[ -z $sent_id ]] || break
+      sleep "$wait"
+      page=$(request "$api/messaging/rooms/$room/messages?limit=10") || break
+      sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
+        first(.items[]? | select(.request_id == $id) | .id | strings | select(test($pattern)))' <<<"$page") || sent_id=''
+    done
+    [[ -n $sent_id ]] || fail 'Sending was not confirmed. Check the conversation before trying again.'
     if [[ $mode == send-receipt ]]; then
       jq -cn --arg id "$sent_id" --arg room "$room" '{id:$id, room:$room}'
       exit
