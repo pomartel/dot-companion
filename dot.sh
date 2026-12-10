@@ -111,13 +111,16 @@ unreached() {
 request_body=''
 request_form=()
 request_time=15
+# Set once the session is read up front: the first request goes out with it,
+# without reading the file again.
+session_read=''
 request() {
   local reply try time=$request_time
   local -a body=()
   if [[ -n $request_body ]]; then body=(--header 'Content-Type: application/json' --data-binary @/dev/fd/3); fi
   if ((${#request_form[@]})); then body=("${request_form[@]}"); time=300; fi
   for try in 1 2; do
-    read_session || return $?
+    if [[ -n $session_read ]]; then session_read=''; else read_session || return $?; fi
     # Standard input carries the session, another descriptor the message.
     reply=$(curl -q --silent --proto '=https' --max-redirs 0 --max-time "$time" --max-filesize 4194304 --header @- \
       --write-out '\n%{http_code}' "${body[@]}" "$@" <<<"$headers" 3<<<"$request_body") || {
@@ -155,20 +158,26 @@ stop() {
 api=https://chatgpt.com/backend-api
 id_pattern='^[a-zA-Z0-9_~-]+$'
 
-# Sets room, dot_member and profile (the Dot's name, avatar address, whether
-# it is paused and when it last checked in) after
-# checking the room is the primary Dot's DM.
+# Sets room and dot_member after checking the room is the primary Dot's DM,
+# and from the Dot's profile, read at once: dot_name, avatar_url, pet_id and
+# presence (whether it is paused and when it last checked in, as JSON).
 find_room() {
-  local primary identity details dot
+  local primary identity details dot profile
   primary=$(request "$api/tbo/primary") ||
     stop $? 'The ChatGPT account of Codex could not be reached.'
   identity=$(jq -er '.selection | select(.available == true) |
     [.messaging_room_id, .aeon_id] | select(all(.[]; type == "string" and length > 0)) | @tsv' <<<"$primary") ||
     fail 'This account has no primary Dot available.'
   IFS=$'\t' read -r room dot <<<"$identity"
-  profile=$(jq -c '.profile | {name: (.display_name // "" | tostring), avatar_url: (.avatar_url // "" | tostring),
-    pet: (if .avatar_type == "codex-pet" then (.avatar_manifest.pet_id? // "" | tostring) else "" end),
-    paused: (.is_paused == true or .is_admin_paused == true), seen: (.last_check_in_at // "" | tostring | .[:40])}' <<<"$primary" 2>/dev/null) || profile='{}'
+  # One line each, what would break a line made a space.
+  profile=$(jq -r 'def line: tostring | gsub("[\u0000-\u001f\u007f]"; " ");
+    .profile | (.display_name // "" | line), (.avatar_url // "" | line),
+    (if .avatar_type == "codex-pet" then (.avatar_manifest.pet_id? // "" | line) else "" end),
+    ({paused: (.is_paused == true or .is_admin_paused == true), seen: (.last_check_in_at // "" | tostring | .[:40])} | tojson)' \
+    <<<"$primary" 2>/dev/null) || profile=''
+  dot_name='' avatar_url='' pet_id='' presence=''
+  { IFS= read -r dot_name; IFS= read -r avatar_url; IFS= read -r pet_id; IFS= read -r presence; } <<<"$profile" || true
+  [[ $presence == '{'*'}' ]] || presence='{"paused":false,"seen":""}'
   [[ $room =~ $id_pattern ]] || fail 'Unexpected conversation identifier.'
   details=$(request "$api/messaging/rooms/$room") || stop $? 'The conversation with the Dot could not be verified.'
   dot_member=$(jq -er --arg room "$room" --arg dot "$dot" '
@@ -182,8 +191,7 @@ find_room() {
 # network: only an image from OpenAI's file host is kept, and the ChatGPT
 # session is never sent to that host.
 fetch_avatar() {
-  local url dir file
-  url=$(jq -r '.avatar_url // ""' <<<"$profile")
+  local url=$avatar_url dir file
   [[ $url =~ ^https://[a-z0-9.-]+\.oaiusercontent\.com/[^[:space:]]*$ ]] || return 0
   dir=$cache/rooms/$room
   file=$dir/avatar
@@ -204,8 +212,7 @@ fetch_avatar() {
 # draws, with two more rows where the pet looks around, is preferred once
 # found: it is looked for in the background, once a week.
 fetch_pet() {
-  local pet file gaze checked due=''
-  pet=$(jq -r '.pet // ""' <<<"$profile")
+  local pet=$pet_id file gaze checked due=''
   [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 0
   file=$cache/pet-$pet.webp
   gaze=$cache/pet-$pet.gaze.webp
@@ -296,7 +303,8 @@ find_gaze() {
   fi
 }
 
-# Downloads the images of `items` not downloaded yet, a few at a time: the
+# Downloads the images listed in `images`, one "ID<tab>address" a line, not
+# downloaded yet, a few at a time: the
 # next read gets the rest. Sent ones come from ChatGPT with the session, those
 # written in the text from their site without it. They are kept only when they
 # are images, and leave after two months.
@@ -322,7 +330,7 @@ fetch_images() {
     else
       rm -f -- "$dir/$id.$$"
     fi
-  done < <(jq -r '.[].files[] | select(.kind == "image") | [.id, .url] | @tsv' <<<"$items")
+  done <<<"$images"
   if ((count > 0)); then find "$dir" -maxdepth 1 -type f -mtime +60 -delete 2>/dev/null || true; fi
 }
 
@@ -338,7 +346,11 @@ if [[ ${1:-} == context ]]; then
   jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
   exit
 fi
-case ${1:-} in messages|check|send|send-receipt|upload|file|react|unreact) read_session || stop $? 'Cannot read the Codex session.' ;; esac
+case ${1:-} in
+  messages|check|send|send-receipt|upload|file|react|unreact)
+    read_session || stop $? 'Cannot read the Codex session.'
+    session_read=1 ;;
+esac
 
 # In the background, after a read: a search that failed is tried again the
 # next day rather than the next week.
@@ -360,18 +372,24 @@ case ${1:-} in
       room=$2 dot_member=$3
     else
       find_room
-      name=$(jq -r '.name // ""' <<<"$profile")
+      name=$dot_name
       avatar=$(fetch_avatar)
       pet=$(fetch_pet)
-      presence=$(jq -c '{paused: (.paused == true), seen: (.seen // "")}' <<<"$profile")
     fi
     before=''
     if [[ ${4:-} =~ $id_pattern ]]; then before="&before=$4"; fi
     page=$(request "$api/messaging/rooms/$room/messages?limit=32$before") ||
       stop $? 'The conversation with the Dot could not be read.'
-    # Each message with what came with it: images, files, links and calls.
+    # Each message with what came with it: images, files, links and calls,
+    # read in one pass that also prints, after the plugin's line, the images
+    # to download.
     picture='!\[([^]\n]{0,200})\]\(<?(https://[^\s()<>"]{1,2000})>?\)'
-    items=$(jq -ce --arg dot "$dot_member" --arg id "$id_pattern" --arg picture "$picture" '[
+    reply=$(jq -er --arg dot "$dot_member" --arg id "$id_pattern" --arg picture "$picture" \
+      --arg room "$room" --arg name "$name" --arg avatar "$avatar" --arg pet "$pet" \
+      --argjson presence "$presence" --arg files "$cache/rooms/$room/files" '
+      # The oldest raw entry and page size include deleted and hidden entries.
+      (.items | {oldest: (map(.created_at) | min // ""), full: (length >= 32),
+        deleted: [.[] | select(.deleted_at != null) | .id]}) as $window | [
       .items | sort_by(.created_at)[] |
       select(.deleted_at == null and (.id | type == "string" and test($id))) |
       .id as $mid | (.content.text // "" | tostring | .[:8000]) as $text |
@@ -397,16 +415,17 @@ case ${1:-} in
           elif .type == "call" then
             {kind: "call", id: .attachment_id, name: "", seconds: ((.duration_ms // 0) / 1000 | floor)}
           else empty end]) | .[:6]} |
-      select((.text | test("\\S")) or (.files | length > 0))]' <<<"$page") || fail 'Unexpected reply from the Dot.'
-    # The oldest raw entry and page size include deleted and hidden entries.
-    window=$(jq -ce '.items | {oldest: (map(.created_at) | min // ""), full: (length >= 32), deleted: [.[] | select(.deleted_at != null) | .id]}' <<<"$page")
-    fetch_images
-    # The plugin gets where an image was put, never where it came from.
-    jq -ce --arg room "$room" --arg dot "$dot_member" --arg name "$name" --arg avatar "$avatar" \
-      --arg pet "$pet" --argjson presence "$presence" --argjson window "$window" --arg files "$cache/rooms/$room/files" '{window: $window, room: $room, member: $dot, name: $name,
+      select((.text | test("\\S")) or (.files | length > 0))] |
+      # The plugin gets where an image was put, never where it came from.
+      ({window: $window, room: $room, member: $dot, name: $name,
         avatar: $avatar, pet: $pet, presence: $presence, items: map(
         .files |= map(if .kind == "image" then del(.url) + {path: "\($files)/\(.id)"}
-          elif .kind == "file" then del(.url) else . end))}' <<<"$items" || fail 'Unexpected reply from the Dot.'
+          elif .kind == "file" then del(.url) else . end))} | tojson),
+      (.[].files[] | select(.kind == "image") | [.id, .url] | @tsv)' <<<"$page") || fail 'Unexpected reply from the Dot.'
+    images=''
+    if [[ $reply == *$'\n'* ]]; then images=${reply#*$'\n'}; fi
+    fetch_images
+    printf '%s\n' "${reply%%$'\n'*}"
     ;;
   upload)
     shift

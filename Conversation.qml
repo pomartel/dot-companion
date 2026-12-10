@@ -109,12 +109,23 @@ ListView {
     return Math.floor(seconds / 60) + ":" + (rest < 10 ? "0" : "") + rest
   }
 
+  // Each message's text as drawn, by message, kept while its text stays the
+  // same: a change to the conversation renders only what is new.
+  property var rendered: ({})
+  property var rendering: ({})
+  function html(message) {
+    var known = rendered[message.id]
+    var drawn = known && known.text === message.text ? known : {text: message.text, html: Markup.render(message.text, true)}
+    rendering[message.id] = drawn
+    return drawn.html
+  }
+
   // A row as the list draws it. `lead` is the room above it: 0 for the first
   // message, 1 under a time, 2 after a message from the same side, 3 after
   // one from the other.
   function row(message, previous) {
     var timed = !previous || gap(previous.at, message.at) >= 900000
-    return {mid: message.id, dot: message.dot, html: Markup.render(message.text, true),
+    return {mid: message.id, dot: message.dot, html: html(message),
       stampAt: timed ? message.at : "", sig: message.sig || "", reacts: message.rsig || "",
       lead: !previous ? 0 : timed ? 1 : previous.dot === message.dot ? 2 : 3}
   }
@@ -139,6 +150,7 @@ ListView {
     }
     files = attached
     for (i = rows.count - 1; i >= 0; i--) if (!index[rows.get(i).mid]) rows.remove(i)
+    rendering = Object.create(null)
     for (i = 0; i < messages.length; i++) {
       var next = row(messages[i], i > 0 ? messages[i - 1] : null)
       if (i >= rows.count || rows.get(i).mid !== next.mid) {
@@ -151,6 +163,8 @@ ListView {
       if (known.html !== next.html || known.stampAt !== next.stampAt || known.lead !== next.lead
           || known.sig !== next.sig || known.reacts !== next.reacts || known.dot !== next.dot) rows.set(i, next)
     }
+    // Only the messages still shown keep their rendering.
+    rendered = rendering
     if (held) {
       for (i = 0; i < rows.count && rows.get(i).mid !== held.mid; i++) ;
       if (i < rows.count) {

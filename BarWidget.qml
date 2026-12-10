@@ -542,11 +542,11 @@ BarWidget {
   }
 
   // What the open panel shows follows the conversation, wherever a message
-  // was sent from.
+  // was sent from. While a reply is awaited, the service reads it sooner.
   Timer {
     interval: 5000
     repeat: true
-    running: root.panelOpen && root.service !== null
+    running: root.panelOpen && root.service !== null && !root.service.watching
     onTriggered: root.service.refresh()
   }
 

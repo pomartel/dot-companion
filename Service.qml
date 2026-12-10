@@ -647,10 +647,13 @@ Item {
   FileView {
     id: quietFile
     path: root.quietPath
-    blockLoading: true
+    // Read at once, a change of path too: the file is a few bytes.
+    blockAllReads: true
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
+    // Another path is read at once, not on a later turn.
+    onPathChanged: root.readQuiet()
     onLoaded: root.readQuiet()
     onLoadFailed: root.doNotDisturb = false
   }
