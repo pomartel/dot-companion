@@ -293,10 +293,10 @@ ListView {
     // A message still on its way has no ID to react to.
     readonly property bool reactable: Model.ID.test(mid) && root.service !== null
     // The six reactions are offered above the message.
-    property bool picking: dot && html.indexOf("renvoie") >= 0
-    readonly property bool pointed: picking || entryHover.hovered || pickerHovered
+    property bool picking: false
+    readonly property bool pointed: entryHover.hovered || pickerHovered
     property bool pickerHovered: false
-    onPointedChanged: {}
+    onPointedChanged: if (pointed) closing.stop(); else closing.restart()
     Timer { id: closing; interval: 400; onTriggered: entry.picking = false }
     function react(emoji) {
       picking = false
