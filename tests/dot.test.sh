@@ -7,16 +7,18 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/bin" "$work/codex"
 export PATH=$work/bin:$PATH CODEX_HOME=$work/codex XDG_CACHE_HOME=$work/cache LOG=$work/log STATUS=$work/status
-export RENEWAL=$work/renewal RENEWED=$work/renewed
+export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted
 
 cat >"$work/bin/curl" <<'STUB'
 #!/bin/bash
 url=${*: -1}
 input=$(cat) # the session's headers, or what a renewal asks
 printf '%s %s\n' "$url" "$(sed -n 's/^Authorization: Bearer //p' <<<"$input")" >>"$LOG"
-output=''
+output='' method=GET
 while (($# > 1)); do
   if [[ $1 == --output ]]; then output=$2; fi
+  if [[ $1 == --data-binary && $method == GET ]]; then method=POST; fi
+  if [[ $1 == --request ]]; then method=$2; fi
   shift
 done
 # One status a line, the last one for every request after it.
@@ -51,7 +53,8 @@ case $url in
   */tbo/primary) body='{"selection":{"available":true,"messaging_room_id":"room1","aeon_id":"aeon1"},"profile":{"display_name":"Dac","avatar_url":"","avatar_type":"codex-pet","avatar_manifest":{"pet_id":"'"${PET:-fireball}"'"},"is_paused":false,"last_check_in_at":"2026-12-08T23:20:22.262108Z"}}' ;;
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"room1","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   */messages\?*) body='{"items":[
-    {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello\n\n![A bear](<https://pics.test/bear.jpg>)"}},
+    {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello\n\n![A bear](<https://pics.test/bear.jpg>)"},
+      "reactions":{"me":"👍","dot1":"❤️","x":5}},
     {"id":"m1","account_user_id":"me","created_at":"2026-01-01T00:00:01Z","content":{"text":"hi"}},
     {"id":"m3","account_user_id":"me","created_at":"2026-01-01T00:00:03Z","deleted_at":"x","content":{"text":"gone"}},
     {"id":"m4","account_user_id":"me","created_at":"2026-01-01T00:00:04Z","content":{"text":"  "}},
@@ -63,6 +66,9 @@ case $url in
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
       {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
   */messages) body=$(jq -c '{request_id, id: "sent1"}' </dev/fd/3) ;;
+  */reactions)
+    if [[ $method == POST ]]; then printf '%s %s\n' "$method" "$(cat /dev/fd/3)"; else echo "$method"; fi >>"$REACTED"
+    body='{}' ;;
   https://chatgpt.com/) body='<script src="/cdn/assets/x/assets/1.a.js"></script><script src="/cdn/assets/x/assets/2.b.js"></script><script src="/cdn/assets/../evil.js"></script>' ;;
   */assets/2.b.js) body='d={fireball:c.p+"assets/fireball-spritesheet-v5.864d94523f.webp",hoots:c.p+"assets/hoots-spritesheet-v8.52075ad356.webp",rocky:c.p+"assets/rocky-spritesheet-v5.03e1d8b0f2.webp"}' ;;
   *) body='{}' ;;
@@ -146,6 +152,7 @@ check "a pet Codex has no sheet for gets chatgpt.com's at once" \
   "$work/cache/pomartel.dot-companion/pet-hoots.gaze.webp 0" "$(jq -r .pet <<<"$out") $(wc -l <"$work/spawned")"
 check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/rooms/room1/files/att1")"
 check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/rooms/room1/files" -name att5 | wc -l)"
+check "reactions, the user's and the Dot's" '[{"emoji":"👍","mine":true},{"emoji":"❤️","mine":false}]' "$(jq -c '.items[1].reactions' <<<"$out")"
 check "how the Dot is doing" '{"paused":false,"seen":"2026-12-08T23:20:22.262108Z"}' "$(jq -c .presence <<<"$out")"
 run messages room1 dot1
 check "a kept image is not asked for again" 1 "$(requests)"
@@ -167,6 +174,28 @@ check "send" 0 "$rc"
 check "send checks the room" 3 "$(requests)"
 run send '   '
 check "blank message" 1 "$rc"
+
+run react room1 m2 '🦄'
+check "a reaction not among the six" "1 0" "$rc $(requests)"
+check "a reaction not among the six says which are" "Dot: Give one of ❤️ 👍 👎 ‼️ 😂 ✅." "$(cat "$work/err")"
+run react 'room1;x' m2 '👍'
+check "a reaction to a bad room" "1 0" "$rc $(requests)"
+run react room1 'm2 x' '👍'
+check "a reaction to a bad message" "1 0" "$rc $(requests)"
+run unreact room1
+check "taking back without a message" "1 0" "$rc $(requests)"
+: >"$REACTED"
+for emoji in '❤️' '👍' '👎' '‼️' '😂' '✅'; do
+  run react room1 m2 "$emoji"
+  check "react with $emoji" 0 "$rc"
+done
+check "each reaction is posted" '❤️ 👍 👎 ‼️ 😂 ✅' "$(sed 's/^POST //' "$REACTED" | jq -r .reaction | paste -sd' ')"
+check "a reaction goes to its message, with the session" "https://chatgpt.com/backend-api/messaging/rooms/room1/messages/m2/reactions t" "$(cat "$LOG")"
+: >"$REACTED"
+run unreact room1 m2
+check "taking back a reaction" 0 "$rc"
+check "taking back deletes, with nothing posted" DELETE "$(cat "$REACTED")"
+check "taking back goes to the message" "https://chatgpt.com/backend-api/messaging/rooms/room1/messages/m2/reactions t" "$(cat "$LOG")"
 
 echo 401 >"$STATUS"
 run messages room1 dot1
@@ -198,6 +227,12 @@ run messages room1 dot1
 check "server error" 1 "$rc"
 run send --room room1 hello
 check "unconfirmed send" 1 "$rc"
+run react room1 m2 '👍'
+check "a reaction refused" 1 "$rc"
+check "a reaction refused says so" "Dot: The reaction was not saved." "$(cat "$work/err")"
+run unreact room1 m2
+check "a reaction not taken back" 1 "$rc"
+check "a reaction not taken back says so" "Dot: The reaction was not taken back." "$(cat "$work/err")"
 
 # Offline: a quiet exit 5, without curl's own words.
 echo exit6 >"$STATUS"
@@ -206,6 +241,15 @@ check "offline read" 5 "$rc"
 check "offline says so" "Dot: No network connection." "$(cat "$work/err")"
 run send --room room1 hello
 check "offline send" 5 "$rc"
+run react room1 m2 '👍'
+check "offline reaction" 5 "$rc"
+signed_in
+printf '401\n200\n' >"$STATUS"
+: >"$REACTED"
+run react room1 m2 '👍'
+check "a reaction after a renewal is posted again" "0 2" "$rc $(grep -c '^POST' "$REACTED")"
+signed_in
+echo exit6 >"$STATUS"
 echo exit28 >"$STATUS"
 run messages room1 dot1
 check "read timeout counts as offline" 5 "$rc"

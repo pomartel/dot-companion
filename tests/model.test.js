@@ -96,4 +96,19 @@ assert.strictEqual(Model.reactionSig(Model.withMine([{emoji: "😂", mine: true}
 const reacted = Model.parse(JSON.stringify({room: "r", member: "d", items: [{id: "x", text: "t", reactions: [{emoji: "‼️", mine: true}]}]}))
 assert.strictEqual(reacted.items[0].rsig, "+‼️")
 assert.notStrictEqual(Model.merge(reacted.items, [Object.assign({}, reacted.items[0], {rsig: ""})], 10), reacted.items)
+// Anything else in the place of reactions is none.
+for (const bad of [null, "👍", {emoji: "👍"}, [null, 5, {emoji: "🦄"}, {}]]) assert.strictEqual(JSON.stringify(Model.reactions(bad)), "[]")
+// Only `mine: true` is the user's; the first of each counts.
+assert.strictEqual(JSON.stringify(Model.reactions([{emoji: "👍", mine: "yes"}, {emoji: "❤️", mine: false}, {emoji: "✅", mine: true}, {emoji: "👎", mine: true}])),
+  '[{"emoji":"👍","mine":false},{"emoji":"✅","mine":true}]')
+// The user's reaction replaces theirs, never the Dot's.
+assert.strictEqual(Model.reactionSig(Model.withMine([{emoji: "👍", mine: false}, {emoji: "😂", mine: true}], "❤️")), "👍 +❤️")
+assert.strictEqual(Model.reactionSig(Model.withMine([{emoji: "👍", mine: false}, {emoji: "😂", mine: true}], "")), "👍")
+assert.strictEqual(Model.reactionSig(Model.withMine(null, "👎")), "+👎")
+assert.strictEqual(Model.reactionSig([]), "")
+const unreacted = Model.parse(JSON.stringify({room: "r", member: "d", items: [{id: "x", text: "t", reactions: "👍"}]})).items[0]
+assert.strictEqual(JSON.stringify(unreacted.reactions) + unreacted.rsig, "[]")
+// Every one of the six has ChatGPT's picture.
+for (const dir of ["", "color", "color-light"]) for (const emoji of Model.REACTIONS)
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "reactions", dir, Model.GLYPHS[emoji] + ".png")), dir + emoji)
 console.log("ok")

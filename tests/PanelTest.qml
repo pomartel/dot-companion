@@ -11,6 +11,8 @@ ShellRoot {
   FileView { id: auth; path: Quickshell.env("CODEX_HOME") + "/auth.json"; atomicWrites: true; blockWrites: true }
   FileView { id: cache; path: service.cacheDir + "/conversation.json"; blockAllReads: true }
   FileView { id: requests; path: Quickshell.env("XDG_RUNTIME_DIR") + "/requests"; blockAllReads: true; printErrors: false }
+  FileView { id: reactions; path: Quickshell.env("XDG_RUNTIME_DIR") + "/reactions"; blockAllReads: true; printErrors: false }
+  FileView { id: notifications; path: Quickshell.env("XDG_RUNTIME_DIR") + "/notifications"; blockAllReads: true; printErrors: false }
 
   PanelWindow {
     anchors { top: true; left: true; right: true }
@@ -41,6 +43,10 @@ ShellRoot {
       if (match) return match
     }
     return null
+  }
+  function rsig(id) {
+    var message = service.messages.filter(function(m) { return m.id === id })[0]
+    return message ? message.rsig : "missing"
   }
   function readPage(ids) {
     service.apply(0, JSON.stringify({room:"A", member:"dot", window:{full:false, oldest:""},
@@ -181,6 +187,41 @@ ShellRoot {
           widget.petWatching = true
           widget.close()
           check(!widget.petWatching, "The pet still watched the pointer after the panel closed")
+          // Reactions show at once, and go out one at a time, in order.
+          service.react("answer", "🦄")
+          service.react("bad id", "👍")
+          check(!Object.keys(service.reacting).length, "A reaction not among the six, or to a bad ID, was kept")
+          service.react("answer", "👍")
+          check(rsig("answer") === "+👍", "A reaction did not show at once")
+          service.react("answer", "")
+          check(rsig("answer") === "", "A reaction taken back still showed")
+          service.react("phone", "❤️")
+          service.react("refused", "👎")
+          check(service.reactionQueue.map(function(r) { return r.mid + r.emoji }).join() === "answer,phone❤️,refused👎",
+            "Reactions not queued behind the one going out")
+          // A read before ChatGPT has them keeps them over what it brings.
+          service.apply(0, JSON.stringify({room:"B", member:"dot", window:{full:false, oldest:""}, items:[
+            {id:"phone", dot:false, at:at, text:"from the phone"},
+            {id:"answer", dot:true, at:at, text:"answer", reactions:[{emoji:"😂", mine:true}, {emoji:"❤️", mine:false}]}]}))
+          check(rsig("answer") === "❤️" && rsig("phone") === "+❤️", "A read replaced reactions on their way")
+          break
+        case 9:
+          if (service.reactionQueue.length || Object.keys(service.reacting).length) return
+          reactions.reload()
+          var url = "https://chatgpt.com/backend-api/messaging/rooms/B/messages/"
+          check(reactions.text() === "POST " + url + 'answer/reactions {"reaction":"👍"}\n'
+            + "DELETE " + url + "answer/reactions \n"
+            + "POST " + url + 'phone/reactions {"reaction":"❤️"}\n'
+            + "POST " + url + 'refused/reactions {"reaction":"👎"}\n', "Reactions sent wrong: " + reactions.text())
+          notifications.reload()
+          check(notifications.text().includes("The reaction was not saved."), "A reaction not saved said nothing")
+          // A new conversation drops the reactions still waiting.
+          service.react("answer", "✅")
+          service.react("phone", "✅")
+          service.clearConversation()
+          check(!Object.keys(service.reacting).length && !service.reactionQueue.length, "Reactions outlived their conversation")
+          service.react("answer", "✅")
+          check(!Object.keys(service.reacting).length, "Reacted without a conversation")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break

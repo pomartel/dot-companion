@@ -40,11 +40,20 @@ case ${*: -1} in
     jq -nc --arg a "$account" '{items:[{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}]}' ;;
   */rooms/"$account"/messages)
     jq -c '{request_id,id:("sent-"+.request_id)}' <&3 ;;
+  */rooms/"$account"/messages/*/reactions)
+    method=POST
+    for arg in "$@"; do if [[ ${previous:-} == --request ]]; then method=$arg; fi; previous=$arg; done
+    printf '%s %s %s\n' "$method" "${*: -1}" "$(cat <&3)" >>"$XDG_RUNTIME_DIR/reactions"
+    # The reaction to "refused" is not saved.
+    [[ ${*: -1} != */refused/reactions ]] || exit 22
+    echo '{}' ;;
   *) exit 22 ;;
 esac
 printf '\n200'
 STUB
-chmod +x "$work/bin/curl"
+# What the plugin would show on the desktop.
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$XDG_RUNTIME_DIR/notifications"\n' >"$work/bin/notify-send"
+chmod +x "$work/bin/curl" "$work/bin/notify-send"
 export PATH="$work/bin:$PATH"
 printf '%s\n' 'output * mode 1200x800' >"$work/sway.conf"
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
