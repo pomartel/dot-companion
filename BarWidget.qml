@@ -274,7 +274,7 @@ BarWidget {
     sendingUnseen = true
     service.send(text, function(error, code) {
       root.sendingUnseen = false
-      // Sent: the icon opens its eyes for a moment.
+      // Sent: the pet on the bar plays for a moment.
       if (!error) { sentWink.restart(); return }
       field.text = text
       root.problem = root.failure(error, code)
@@ -385,7 +385,6 @@ BarWidget {
       height: Style.bar.iconCanvas
       scale: button.pressScale
       color: root.listening || root.delivering ? Commons.Color.accent : button.foreground
-      awake: button.tooltipHovered || root.listening || root.panelOpen || sentWink.running
       // Still, lit, with animations turned off.
       SequentialAnimation on opacity {
         running: root.delivering && Style.duration(450) > 0
