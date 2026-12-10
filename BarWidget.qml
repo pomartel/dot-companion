@@ -43,6 +43,9 @@ BarWidget {
   readonly property var messages: service ? service.messages : []
   readonly property string dotName: service && service.name ? service.name : strings.t("title")
   property bool panelOpen: false
+  // The pet follows the pointer with its eyes: from when the pointer goes
+  // over it to when something is typed or the panel closes.
+  property bool petWatching: false
   // The panel shows the widget's settings instead of the conversation.
   property bool settingsOpen: false
   // The menu under the Dot's name: open in ChatGPT, settings.
@@ -121,7 +124,7 @@ BarWidget {
   onServiceChanged: if (service) service.registerWidget(root)
   onPanelOpenChanged: {
     if (panelOpen) pet.perform("waving")
-    else { settingsOpen = false; menuOpen = false }
+    else { settingsOpen = false; menuOpen = false; petWatching = false }
   }
   onProblemChanged: if (problem !== "") pet.perform("failed")
   Connections {
@@ -667,6 +670,7 @@ BarWidget {
               function onQuietChanged() { field.cursorVisible = !root.quiet && field.activeFocus }
             }
             Keys.onPressed: function(event) {
+              if (event.text !== "") root.petWatching = false
               if (root.isSettingsKey(event)) {
                 root.engage()
                 root.toggleSettings()
@@ -790,8 +794,9 @@ BarWidget {
         source: root.service ? root.service.pet : ""
         playing: root.panelOpen
         mood: root.mood
-        // It leans toward the pointer anywhere on the card.
-        looking: root.panelOpen && cardHover.hovered
+        // Once the pointer has been over it, it follows it anywhere on the
+        // card, until something is typed.
+        looking: root.panelOpen && root.petWatching && cardHover.hovered
         lookAt: looking ? pet.mapFromItem(column, cardHover.point.position.x, cardHover.point.position.y) : Qt.point(0, 0)
         transform: Give { target: pet }
       }
@@ -917,8 +922,11 @@ BarWidget {
         width: pet.shown ? pet.width : avatar.width
         height: header.figure
         visible: header.figure > 0
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: root.menuOpen = !root.menuOpen
+        // The pointer over the Dot catches its eye, as on chatgpt.com.
+        onContainsMouseChanged: if (containsMouse) root.petWatching = true
       }
     }
 

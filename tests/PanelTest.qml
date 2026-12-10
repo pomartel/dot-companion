@@ -171,6 +171,10 @@ ShellRoot {
           check(widget.quiet && widget.panelOpen && !field.cursorVisible, "Cursor shown in a panel opened by a reply")
           widget.engage()
           check(field.cursorVisible === field.activeFocus, "Cursor hidden once the panel was clicked")
+          // The pet stops following the pointer once the panel closes.
+          widget.petWatching = true
+          widget.close()
+          check(!widget.petWatching, "The pet still watched the pointer after the panel closed")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break
