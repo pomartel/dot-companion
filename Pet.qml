@@ -71,6 +71,11 @@ Item {
   // file says whether the sheet is there.
   readonly property bool ready: probe.status === Image.Ready
 
+  // Where it is drawn at rest, from its head to its feet, shrunk as it is.
+  readonly property bool measured: opaque.measured
+  readonly property real figureTop: height * (1 - fit * (1 - opaque.bounds.y))
+  readonly property real figureBottom: height * (1 - fit * (1 - opaque.bounds.y - opaque.bounds.height))
+
   implicitHeight: Math.round(width * frameHeight / frameWidth)
   onCurrentChanged: sprite.currentFrame = 0
   // Still, it stands as it does at rest.
@@ -85,6 +90,12 @@ Item {
   }
 
   Timer { id: resting; onTriggered: root.act = "" }
+
+  Opaque {
+    id: opaque
+    source: sprite.source
+    area: Qt.rect(0, 0, root.frameWidth, root.frameHeight)
+  }
 
   Image {
     id: probe

@@ -754,7 +754,11 @@ BarWidget {
       y: column.y
       width: column.width
       height: badge.y + badge.height
-      readonly property real figure: pet.shown ? pet.height : avatar.ready ? avatar.height : 0
+      // Whatever room an avatar leaves around itself, the Dot stands this far
+      // from the top, and `figure` is where it ends.
+      readonly property real gap: Style.space(4)
+      readonly property real figure: pet.shown ? gap + pet.figureBottom - pet.figureTop
+        : avatar.ready ? gap + avatar.drawnBottom - avatar.drawnTop : 0
       // Pressed, the Dot and its name give a little, as on chatgpt.com.
       property real pressScale: titleArea.pressed || figureArea.pressed ? 0.95 : 1
       Behavior on pressScale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
@@ -769,9 +773,12 @@ BarWidget {
       Image {
         id: avatar
         readonly property bool ready: status === Image.Ready
-        opacity: ready && !pet.shown ? 1 : 0
+        opacity: ready && avatarOpaque.measured && !pet.shown ? 1 : 0
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
+        // Its drawn part, within the square the image is fitted in.
+        readonly property real drawnTop: (height - paintedHeight) / 2 + avatarOpaque.bounds.y * paintedHeight
+        readonly property real drawnBottom: drawnTop + avatarOpaque.bounds.height * paintedHeight
+        y: Math.round(header.gap - drawnTop)
         width: Style.space(44)
         height: Style.space(44)
         // The file keeps its path when the avatar changes.
@@ -783,6 +790,10 @@ BarWidget {
         cache: false
         transform: Give { target: avatar }
       }
+      Opaque {
+        id: avatarOpaque
+        source: avatar.source
+      }
       // A Dot that is a Codex pet moves: it waves when the panel opens,
       // listens to a dictation, works on its answer and cheers when it is
       // in.
@@ -790,8 +801,9 @@ BarWidget {
         id: pet
         readonly property bool shown: ready && source !== ""
         visible: shown
+        opacity: measured ? 1 : 0
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 0
+        y: Math.round(header.gap - figureTop)
         width: Style.space(60)
         height: implicitHeight
         source: root.service ? root.service.pet : ""
@@ -807,8 +819,8 @@ BarWidget {
       Rectangle {
         id: badge
         anchors.horizontalCenter: parent.horizontalCenter
-        // The pet stands low in its frame: the badge tucks under its feet.
-        y: header.figure > 0 ? Math.round(header.figure - (pet.shown ? pet.height * 0.1 : 0)) : 0
+        // The badge tucks under a pet's feet.
+        y: header.figure > 0 ? Math.round(header.figure + (pet.shown ? -pet.height * 0.07 : Style.space(2))) : 0
         width: naming.implicitWidth + Style.space(24)
         height: naming.implicitHeight + Style.space(8)
         radius: height / 2
@@ -876,7 +888,7 @@ BarWidget {
         id: back
         visible: root.settingsOpen
         anchors.left: parent.left
-        y: Math.round(header.figure > 0 ? (header.figure - height) / 2 : badge.y + (badge.height - height) / 2)
+        y: Math.round(header.figure > 0 ? (header.gap + header.figure - height) / 2 : badge.y + (badge.height - height) / 2)
         width: Style.space(28)
         height: width
         radius: width / 2
@@ -921,9 +933,9 @@ BarWidget {
       MouseArea {
         id: figureArea
         x: Math.round((parent.width - width) / 2)
-        y: 0
+        y: header.gap
         width: pet.shown ? pet.width : avatar.width
-        height: header.figure
+        height: header.figure - header.gap
         visible: header.figure > 0
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
