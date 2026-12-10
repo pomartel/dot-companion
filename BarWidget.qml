@@ -588,6 +588,8 @@ BarWidget {
           maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
             - (note.visible ? note.height + column.spacing : 0))
           messages: root.messages
+          // Opened by a reply, the panel fits it, until it is clicked.
+          replyOnly: root.quiet
           service: root.service
           strings: strings
         }

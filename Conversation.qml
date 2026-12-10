@@ -29,6 +29,21 @@ ListView {
   property bool settling: false
   // What came with each message, by message: a row holds only its mark.
   property var files: ({})
+  // Opened by a reply, the list is only as tall as the Dot's last messages,
+  // those after the user's last one, within maxHeight.
+  property bool replyOnly: false
+  // Their height: -1 for the whole conversation, Infinity while they are not
+  // all drawn.
+  property real replyHeight: -1
+  function measureReply() {
+    var last = rows.count - 1
+    if (!replyOnly || last < 0 || !rows.get(last).dot) { replyHeight = -1; return }
+    var first = last
+    while (first > 0 && rows.get(first - 1).dot) first--
+    var top = itemAtIndex(first), bottom = itemAtIndex(last)
+    replyHeight = top && bottom ? bottom.y + bottom.height - top.y - top.topPadding : Infinity
+  }
+  onReplyOnlyChanged: measureReply()
   // Messages read like the web app's, in the desktop's font, not the bar's.
   readonly property string textFamily: Qt.application.font.family
   readonly property color dotFill: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
@@ -127,6 +142,7 @@ ListView {
       if (contentHeight + topMargin + bottomMargin > height) contentY = originY + contentHeight + bottomMargin - height
     }
     settling = false
+    measureReply()
   }
 
   function nearEnd() { return contentY - originY >= contentHeight - height - 2 }
@@ -145,7 +161,7 @@ ListView {
   onContentHeightChanged: if (atEnd) Qt.callLater(settle)
   onHeightChanged: if (atEnd) Qt.callLater(settle)
 
-  height: Math.min(contentHeight + topInset + bottomInset, maxHeight)
+  height: Math.min((replyHeight >= 0 ? replyHeight : contentHeight) + topInset + bottomInset, maxHeight)
   topMargin: topInset
   bottomMargin: bottomInset
   clip: true
@@ -215,6 +231,9 @@ ListView {
     readonly property color fill: dot ? root.dotFill : Commons.Color.accent
     readonly property color ink: dot ? Commons.Color.popups.text : Commons.Color.popups.background
     width: ListView.view.width
+    // A row drawn, or grown, changes what the reply measures.
+    onHeightChanged: if (root.replyOnly) Qt.callLater(root.measureReply)
+    Component.onCompleted: if (root.replyOnly) Qt.callLater(root.measureReply)
     topPadding: lead === 0 ? 0 : lead === 1 ? Style.space(14) : lead === 2 ? Style.space(5) : Style.space(10)
     spacing: Style.space(6)
 
