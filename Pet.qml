@@ -22,6 +22,16 @@ Item {
   property bool looking: false
   property point lookAt: Qt.point(0, 0)
   readonly property bool gazes: source.endsWith(".gaze.webp")
+  // The pets fill their frames unevenly: the owl is near twice the fireball.
+  // What each one covers at rest, width by height, in frame pixels; a pet
+  // larger than the fireball is drawn smaller, to look about its size.
+  readonly property var figures: ({bsod: [116, 180], codex: [145, 170], dewey: [182, 180], fireball: [112, 175],
+    hoots: [176, 188], "null-signal": [93, 180], rocky: [153, 154], seedy: [115, 180], stacky: [118, 180]})
+  readonly property string petId: (/\/pet-([a-z0-9-]+?)(\.gaze)?\.webp$/.exec(source) || ["", ""])[1]
+  readonly property real fit: {
+    var figure = figures[petId]
+    return figure ? Math.min(1, Math.sqrt(112 * 175 / (figure[0] * figure[1]))) : 1
+  }
   // The direction it looks in, 0 up and on clockwise by sixteenths, as
   // chatgpt.com has it; -1 while it does something else.
   readonly property int gazeFrame: {
@@ -89,6 +99,9 @@ Item {
     anchors.fill: parent
     visible: root.gazeFrame >= 0
     clip: true
+    // Shrunk on its feet, at the bottom of the frame.
+    scale: root.fit
+    transformOrigin: Item.Bottom
     Image {
       readonly property real cell: parent.width / root.frameWidth
       source: root.gazes ? sprite.source : ""
@@ -106,6 +119,8 @@ Item {
     id: sprite
     visible: root.gazeFrame < 0
     anchors.fill: parent
+    scale: root.fit
+    transformOrigin: Item.Bottom
     source: root.source !== "" ? "file://" + root.source : ""
     frameWidth: root.frameWidth
     frameHeight: root.frameHeight
