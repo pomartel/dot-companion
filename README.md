@@ -4,8 +4,9 @@ Read your ChatGPT Dot’s conversation, write or dictate a message, and see its
 reply from the Omarchy bar.
 
 - View messages, inline images, links, file names and call durations.
-- See when the Dot is paused. If its avatar is a Codex pet, it waves when the
-  panel opens and animates while listening, waiting for a reply or celebrating.
+- See when the Dot is paused, and three dots while it prepares a reply. If its
+  avatar is a Codex pet, it waves when the panel opens and animates while
+  listening, waiting for a reply or celebrating.
 - Get notified of the Dot’s replies, of every new message or of nothing, in the
   panel or as a desktop notification.
 

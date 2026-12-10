@@ -23,6 +23,10 @@ ListView {
   // Room under the last message, above the message box; scrolled, the
   // messages run down to the box.
   property real bottomInset: 0
+  // The Dot is preparing an answer to a message sent from here: three dots
+  // say so under the last message until it replies.
+  readonly property bool thinking: service !== null && service.awaitingReply && !service.paused
+    && messages.length > 0 && !messages[messages.length - 1].dot
   // Follows the newest message until the list is scrolled away from it.
   property bool atEnd: true
   // True while the rows are brought up to date, and the view settles after.
@@ -156,6 +160,7 @@ ListView {
   }
 
   onMessagesChanged: sync()
+  onThinkingChanged: if (atEnd) Qt.callLater(settle)
   onMovementEnded: moved()
   onContentYChanged: if (moving) moved()
   onContentHeightChanged: if (atEnd) Qt.callLater(settle)
@@ -168,6 +173,49 @@ ListView {
   boundsBehavior: Flickable.StopAtBounds
   // Rows a little out of view are kept drawn, for the scrolling to be smooth.
   cacheBuffer: Style.space(800)
+
+  // Three dots that light up in turn, in a grey pill on the Dot's side.
+  footer: Item {
+    width: ListView.view.width
+    height: root.thinking ? thought.height + Style.space(10) : 0
+    visible: root.thinking
+
+    Rectangle {
+      id: thought
+      y: Style.space(10)
+      width: dots.width + Style.space(14) * 2
+      height: Style.space(34)
+      radius: height / 2
+      color: root.dotFill
+
+      Row {
+        id: dots
+        anchors.centerIn: parent
+        spacing: Style.space(5)
+        Repeater {
+          model: 3
+          Rectangle {
+            id: dot
+            required property int index
+            width: Style.space(7)
+            height: width
+            radius: width / 2
+            color: Commons.Color.popups.text
+            opacity: 0.3
+            // Each dot lights up after the one before it.
+            SequentialAnimation on opacity {
+              running: root.thinking && Style.duration(100) > 0
+              loops: Animation.Infinite
+              PauseAnimation { duration: dot.index * 200 }
+              NumberAnimation { to: 0.85; duration: 300; easing.type: Easing.OutQuad }
+              NumberAnimation { to: 0.3; duration: 300; easing.type: Easing.InQuad }
+              PauseAnimation { duration: (2 - dot.index) * 200 + 300 }
+            }
+          }
+        }
+      }
+    }
+  }
   model: ListModel { id: rows }
 
   // The wheel moves the list before this hears of it. Omarchy's WheelScroll
