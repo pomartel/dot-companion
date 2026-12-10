@@ -94,7 +94,7 @@ ListView {
   // one from the other.
   function row(message, previous) {
     var timed = !previous || gap(previous.at, message.at) >= 900000
-    return {mid: message.id, dot: message.dot, html: Markup.render(message.text),
+    return {mid: message.id, dot: message.dot, html: Markup.render(message.text, true),
       stampAt: timed ? message.at : "", sig: message.sig || "",
       lead: !previous ? 0 : timed ? 1 : previous.dot === message.dot ? 2 : 3}
   }
@@ -384,11 +384,11 @@ ListView {
         // Its width on one line fits the bubble to a short message.
         width: Math.min(Math.ceil(implicitWidth), entry.room - bubble.sidePadding * 2)
         wrapMode: Text.Wrap
-        // Markup.render escapes the Dot's text and writes every tag itself.
-        textFormat: Text.StyledText
-        text: entry.html
+        // Markup.render escapes the Dot’s text and writes every tag itself.
+        textFormat: Text.RichText
+        // A RichText leaves out linkColor: links take the ink here.
+        text: entry.html.replace(/<a href=/g, '<a style="color:' + entry.ink + '" href=')
         color: entry.ink
-        linkColor: color
         font.family: root.textFamily
         font.pixelSize: Style.font.subtitle
         onLinkActivated: function(link) { if (root.service) root.service.openLink(link) }

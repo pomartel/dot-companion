@@ -16,6 +16,12 @@ assert.strictEqual(Markup.render("**bold** and *ital* and ~~not~~ and `code`"), 
 assert.strictEqual(Markup.render("# Title\n- one\n* two"), "<b>Title</b><br>• one<br>• two")
 assert.strictEqual(Markup.render("[link](<https://a.test/?a=1&b=2>)"), '<a href="https://a.test/?a=1&amp;b=2">link</a>')
 assert.strictEqual(Markup.render("2 * 3 * 4"), "2 * 3 * 4")
+assert.strictEqual(Markup.render("Hi\n\n- *one*\n- two\n\n1. a\nEnd", true),
+  '<p style="margin-top:0px;margin-bottom:0">Hi</p>'
+  + '<ul style="margin-top:8px;margin-bottom:0;margin-left:-20px"><li style="margin-top:0px"><i>one</i></li><li style="margin-top:4px">two</li></ul>'
+  + '<ol style="margin-top:8px;margin-bottom:0;margin-left:-20px"><li style="margin-top:0px">a</li></ol>'
+  + '<p style="margin-top:8px;margin-bottom:0">End</p>')
+assert.strictEqual(Markup.render("<p>x</p>", true), '<p style="margin-top:0px;margin-bottom:0">&lt;p&gt;x&lt;/p&gt;</p>')
 assert.strictEqual(Markup.link("https://a.test/?a=1&amp;b=2"), "https://a.test/?a=1&b=2")
 assert.strictEqual(Markup.link("file:///etc/passwd"), "")
 assert.strictEqual(Markup.link('https://a.test/" x'), "")
