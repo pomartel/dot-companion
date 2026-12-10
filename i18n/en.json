@@ -33,7 +33,7 @@
   "settingsReplyTimeout": "Show for (seconds)",
   "settingsReplyUntilClosed": "Until closed",
   "settingsReplyTimeoutPanel": "1 to 600; 0 keeps it until closed.",
-  "settingsReplyTimeoutSystem": "8 to 30 for a desktop notification; 0 keeps it until closed.",
+  "settingsReplyTimeoutSystem": "8 to 30; 0 keeps it until closed.",
   "stampToday": "Today at %1",
   "stampYesterday": "Yesterday at %1",
   "stampDay": "%1 at %2",
