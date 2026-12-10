@@ -165,6 +165,17 @@ BarWidget {
     quiet = false
   }
 
+  // Ctrl+. and the menu: the settings, or back to the conversation. The
+  // keyboard goes with them, to the settings or to the message box.
+  function toggleSettings() {
+    menuOpen = false
+    settingsOpen = !settingsOpen
+    Qt.callLater(function() { if (panelOpen) (settingsOpen ? settingsView : field).forceActiveFocus() })
+  }
+  function isSettingsKey(event) {
+    return event.key === Qt.Key_Period && (event.modifiers & Qt.ControlModifier)
+  }
+
   function openPanel() {
     // Opened during a dictation without it, the panel takes it over.
     if (phase === "recording") headless = false
@@ -557,6 +568,12 @@ BarWidget {
           : Math.min(contentHeight, room)
         contentHeight: settingsColumn.implicitHeight + Style.space(6)
         clip: true
+        // Holds the keyboard in the settings, its controls passing on what
+        // they do not use.
+        Keys.onPressed: function(event) {
+          if (root.isSettingsKey(event)) { root.toggleSettings(); event.accepted = true }
+          else if (event.key === Qt.Key_Escape) { root.close(); event.accepted = true }
+        }
         boundsBehavior: Flickable.StopAtBounds
         Settings {
           id: settingsColumn
@@ -642,7 +659,11 @@ BarWidget {
             onTextChanged: if (root.phase === "landing" && text !== "") landed.restart()
             onPressed: root.engage()
             Keys.onPressed: function(event) {
-              if (event.key === Qt.Key_Escape) {
+              if (root.isSettingsKey(event)) {
+                root.engage()
+                root.toggleSettings()
+                event.accepted = true
+              } else if (event.key === Qt.Key_Escape) {
                 if (root.phase === "landing") root.dropped = true
                 else root.close()
                 event.accepted = true
@@ -860,7 +881,7 @@ BarWidget {
           anchors.fill: parent
           hoverEnabled: true
           cursorShape: Qt.PointingHandCursor
-          onClicked: root.settingsOpen = false
+          onClicked: root.toggleSettings()
         }
         PanelToolTip { visible: backArea.containsMouse; text: strings.t("back") }
       }
@@ -919,10 +940,7 @@ BarWidget {
           id: settingsRow
           // In the settings, the same row leads back.
           text: strings.t(root.settingsOpen ? "back" : "settings")
-          onTriggered: {
-            root.menuOpen = false
-            root.settingsOpen = !root.settingsOpen
-          }
+          onTriggered: root.toggleSettings()
         }
       }
     }

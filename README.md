@@ -47,6 +47,7 @@ Click the bar icon to open the conversation.
 | `Enter` | Send |
 | `Shift+Enter` | New line |
 | `Escape` | Close the panel |
+| `Ctrl+.` | Open or close the settings |
 
 Your outgoing bubble appears immediately, dimmed while the conversation
 refreshes. Two messages with the same text are confirmed independently, using
