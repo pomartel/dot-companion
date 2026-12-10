@@ -5,8 +5,8 @@ reply from the Omarchy bar.
 
 - View messages, inline images, links, file names and call durations.
 - See reactions on the corner of each message, and react with ChatGPT's six:
-  point at a message and click the button beside it. Click your own reaction
-  to take it back.
+  point at a message and click the button beside it, or click a reaction. In
+  the six, your current reaction takes it back.
 - See when the Dot is paused, and three dots while it prepares a reply. If its
   avatar is a Codex pet, it waves when the panel opens and animates while
   listening, waiting for a reply or celebrating. Once the pointer has been

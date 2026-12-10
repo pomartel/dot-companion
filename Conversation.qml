@@ -472,12 +472,19 @@ ListView {
   // On a message: its reactions in badges over its top corner, the Dot's
   // grey, the user's in the accent color. Pointed at, the message has
   // ChatGPT's button beside it, centred on it, that opens the six under the
-  // pointer. A click on the user's own badge takes it back.
+  // pointer; a click on a badge opens them too.
   component Reactions: Item {
     id: reactions
     required property Item message
     property bool active: true
     readonly property bool dotSide: message.dot
+    // What the six open from, the button or a badge, in this item's
+    // coordinates.
+    property rect from: Qt.rect(0, 0, 0, 0)
+    function openFrom(x, y, w, h) {
+      from = Qt.rect(x, y, w, h)
+      message.picking = true
+    }
     anchors.fill: parent
     z: 5
     visible: active
@@ -509,9 +516,10 @@ ListView {
           }
           MouseArea {
             anchors.fill: parent
-            enabled: badge.modelData.mine && reactions.message.reactable
+            enabled: reactions.message.reactable
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: reactions.message.react(badge.modelData.emoji)
+            // A badge opens the six again, from where it is.
+            onClicked: reactions.openFrom(badges.x + badge.x, badges.y + badge.y, badge.width, badge.height)
           }
         }
       }
@@ -547,7 +555,10 @@ ListView {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: reactions.message.picking = !reactions.message.picking
+        onClicked: {
+          if (reactions.message.picking) reactions.message.picking = false
+          else reactions.openFrom(offer.x, offer.y, offer.width, offer.height)
+        }
       }
     }
 
@@ -567,14 +578,14 @@ ListView {
         root.contentY
         return reactions.message.picking ? reactions.mapToItem(root, 0, 0) : Qt.point(0, 0)
       }
-      readonly property bool over: at.y + offer.y + offer.height + gap + height > root.height - root.bottomInset
+      readonly property bool over: at.y + reactions.from.y + reactions.from.height + gap + height > root.height - root.bottomInset
       // The pill's left edge in the message's coordinates.
-      readonly property real towardMessage: reactions.dotSide ? offer.x + offer.width + reach - width : offer.x - reach
-      readonly property real awayFromMessage: reactions.dotSide ? offer.x - reach : offer.x + offer.width + reach - width
+      readonly property real towardMessage: reactions.dotSide ? reactions.from.x + reactions.from.width + reach - width : reactions.from.x - reach
+      readonly property real awayFromMessage: reactions.dotSide ? reactions.from.x - reach : reactions.from.x + reactions.from.width + reach - width
       readonly property bool fits: at.x + towardMessage >= 0 && at.x + towardMessage + width <= root.width
       visible: reactions.message.picking
       x: Math.max(-at.x, Math.min(fits ? towardMessage : awayFromMessage, root.width - at.x - width))
-      y: over ? offer.y - height - gap : offer.y + offer.height + gap
+      y: over ? reactions.from.y - height - gap : reactions.from.y + reactions.from.height + gap
       width: choices.width + Style.space(6) * 2
       height: Style.space(48)
       radius: height / 2
