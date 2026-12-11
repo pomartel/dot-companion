@@ -6,6 +6,8 @@ Notable changes to Omarchy Dot Companion. The version follows
 
 ## Unreleased
 
+- Web addresses pasted into a message are clickable in the conversation.
+
 ## 1.0.0 — 2026-12-11
 
 First public version.
