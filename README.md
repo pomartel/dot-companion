@@ -9,7 +9,6 @@ replies.
 - Messages with images, links, files and reactions, as on chatgpt.com.
 - Photos, files and screenshots from the **+** beside the message box.
 - A notification when the Dot replies, in the panel or on the desktop.
-- If the Dot's avatar is a Codex pet, it moves and follows your pointer.
 
 This plugin is not made or endorsed by OpenAI. It uses the same private
 interface as the ChatGPT web app, which can change without notice.
@@ -20,7 +19,7 @@ https://github.com/user-attachments/assets/457633a9-ec73-4ba7-b476-13c1726a6297
 
 ## Requirements
 
-- Omarchy (Quickshell and Hyprland).
+- Omarchy.
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli), signed in with that
   account (`codex login`). An API key is not enough.
@@ -52,18 +51,6 @@ omarchy-shell pomartel.dot-companion refresh        # read the conversation agai
 Dictation uses the backend chosen under **Setup → Defaults → Dictation**. With
 the panel open, the text lands in the message box for review; with the panel
 closed, it is sent right away.
-
-Click **Settings → Dictation → Shortcut**, or its record button, and press
-the keys, such as `SUPER + PERIOD` or `F9` alone (Escape or stop cancels,
-Backspace removes it), and the plugin binds `dictate` to it in Hyprland while
-it runs. Under **Mode**, **Hold** dictates while the key is held down and sends
-on release instead. A shortcut already taken by another binding is refused,
-never stolen. Other commands go in
-`~/.config/hypr/bindings.lua`:
-
-```lua
-o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
-```
 
 ## Settings
 
