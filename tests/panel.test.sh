@@ -39,7 +39,13 @@ case ${*: -1} in
     jq -nc --arg a "$account" '{type:"DM",id:$a,app_source:"chatgpt:messaging",aeon_id:"aeon",members:[{aeon_id:"aeon",account_user_id:"dot"}]}' ;;
   */rooms/"$account"/messages\?*)
     if [[ ${*: -1} == *before=* ]]; then sleep 1.5; fi
-    jq -nc --arg a "$account" '{items:[{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}]}' ;;
+    stage=0
+    if [[ -s $XDG_RUNTIME_DIR/reply-stage ]]; then stage=$(<"$XDG_RUNTIME_DIR/reply-stage"); fi
+    jq -nc --arg a "$account" --argjson stage "$stage" '
+      def reply($id; $at; $text): {id:$id, account_user_id:"dot", created_at:$at, content:{text:$text}};
+      {items: ([{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}] +
+        ([reply("rephrase"; "2026-01-01T00:00:01Z"; "Rephrased question."),
+          reply("final"; "2026-01-01T00:00:02Z"; "Final answer.")][:$stage]))}' ;;
   */rooms/"$account"/messages)
     body=$(cat <&3)
     if [[ $(jq -r .content.text <<<"$body") == "Retry this draft" ]]; then exit 6; fi

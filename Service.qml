@@ -7,9 +7,10 @@ import "Markup.js" as Markup
 import "Model.js" as Model
 
 // The Dot's conversation, shared by the widget on every bar. It is read when
-// a panel opens, and every few seconds for three minutes after a send from
-// here, so the reply shows up by itself. An open panel reads it every few
-// seconds too, and a widget set to notify of every message every minute.
+// a panel opens, then every five seconds while one is open. After a send,
+// it checks every two seconds for the first reply and every five seconds
+// for follow-ups, within three minutes of the send. With the panel closed,
+// a widget set to notify of every message reads it every minute otherwise.
 // Nothing runs otherwise: a message sent from the web or a phone is there the
 // next time the panel opens.
 Item {
@@ -46,13 +47,14 @@ Item {
   property bool paused: false
   property double seen: 0
   property double profileAt: 0
-  // A message went out from here and the Dot has not answered it yet.
+  // A message went out from here and the Dot has not replied yet.
   property bool awaitingReply: false
   // The Dot answered a message sent from here.
   signal replied()
-  readonly property bool watching: patience.running && widgets.some(function(w) {
-    return w.notifications !== "off" || w.panelOpen
-  })
+  readonly property bool panelOpen: widgets.some(function(w) { return w.panelOpen })
+  readonly property bool watching: patience.running && (panelOpen || widgets.some(function(w) {
+    return w.notifications !== "off"
+  }))
   // A widget shows every new message from the Dot, its replies or not.
   readonly property bool alwaysWatching: widgets.some(function(w) { return w.notifications === "always" })
   property double pausedUntil: 0
@@ -66,7 +68,6 @@ Item {
   readonly property bool dictationTypesBeforeReturning: dictationBackend === "hex"
   // No dictation is chosen in Omarchy: the plugin offers none.
   readonly property bool dictationAvailable: dictationBackend !== ""
-  property double sentAt: 0
   property var widgets: []
   readonly property string script: decodeURIComponent(Qt.resolvedUrl("dot.sh").toString().replace(/^file:\/\//, ""))
   readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/pomartel.dot-companion"
@@ -319,7 +320,7 @@ Item {
   // `now` reads anyway, for someone opening the panel.
   function refresh(now) {
     if (!account) {
-      if (now || widgets.some(function(w) { return w.panelOpen })) checkContext(true)
+      if (now || panelOpen) checkContext(true)
       return
     }
     if (fetch.running) { if (now) fetch.again = true; return }
@@ -333,10 +334,8 @@ Item {
   }
 
   function sent() {
-    sentAt = Date.now()
     awaitingReply = true
     patience.restart()
-    poll.interval = 2000
     if (watching) refresh()
   }
 
@@ -525,10 +524,9 @@ Item {
       return
     }
     if (count <= 0) return
-    var shown = widgets.some(function(w) { return w.panelOpen })
     var widget = focusedWidget()
     var said = data.items.filter(function(item) { return item.dot })
-    if (!shown && (watching || alwaysWatching) && widget)
+    if (!panelOpen && (watching || alwaysWatching) && widget)
       widget.showReply(said.length ? said[said.length - 1].text : "", prompted)
     awaitingReply = false
     replied()
@@ -623,7 +621,7 @@ Item {
       }
       if (changed || !initialized) root.signedOut = !next
       initialized = true
-      var wanted = refreshAfter || (changed && root.widgets.some(function(w) { return w.panelOpen }))
+      var wanted = refreshAfter || (changed && root.panelOpen)
       refreshAfter = false
       if (wanted && next) root.refresh(true)
     }
@@ -633,7 +631,7 @@ Item {
     preload: false
     watchChanges: true
     printErrors: false
-    onFileChanged: root.checkContext(root.watching || root.widgets.some(function(w) { return w.panelOpen }))
+    onFileChanged: root.checkContext(root.watching || root.panelOpen)
   }
   SessionWatch { path: root.authPath }
   SessionWatch {
@@ -685,7 +683,8 @@ Item {
   Timer { id: draftSave; interval: 500; onTriggered: root.keepDraft() }
   Component.onDestruction: flushDraft()
 
-  // The Dot is not waited on for ever.
+  // The first reply can be a reformulation. Keep watching until this window
+  // ends, even after the first reply has cleared the thinking indicator.
   Timer { id: patience; interval: 180000; onTriggered: root.awaitingReply = false }
 
   FileView {
@@ -896,31 +895,16 @@ Item {
       if (!root.offline) return
       root.offlineDelay = 0
       root.pausedUntil = 0
-      if (root.watching || root.alwaysWatching || root.widgets.some(function(w) { return w.panelOpen })) root.refresh(true)
+      if (root.watching || root.alwaysWatching || root.panelOpen) root.refresh(true)
     }
   }
 
-  // Set to show every message, the conversation is read every minute with
-  // the panel closed, when nothing reads it sooner.
+  // The conversation is shared across bars, so only one timer drives reads.
   Timer {
-    interval: 60000
+    interval: root.watching && root.awaitingReply ? 2000 : (root.watching || root.panelOpen ? 5000 : 60000)
     repeat: true
-    running: root.alwaysWatching && root.account !== "" && !root.signedOut && !root.watching
-    onTriggered: if (!root.widgets.some(function(w) { return w.panelOpen })) root.refresh()
-  }
-
-  // The Dot answers within the minute after a send: poll faster until then.
-  Timer {
-    id: poll
-    interval: 2000
-    repeat: true
-    running: root.watching
-    onTriggered: {
-      var since = Date.now() - root.sentAt
-      if (!root.watching || since >= 180000) return
-      interval = since < 60000 ? 2000 : 5000
-      root.refresh()
-    }
+    running: root.watching || root.panelOpen || (root.alwaysWatching && root.account !== "" && !root.signedOut)
+    onTriggered: root.refresh()
   }
 
   // The dictation shortcut, bound here once for the shell rather than by the

@@ -8,6 +8,8 @@ Notable changes to Dot Companion. The version follows
 
 - The marketplace preview keeps the name, tagline and pet visible on wide cards.
   It highlights the pet and shows a sound wave for dictation.
+- After the Dot's first reply, the plugin checks every five seconds for
+  follow-ups, such as an answer that arrives after the Dot restates the question.
 
 ## 1.0.0 — 2026-12-11
 

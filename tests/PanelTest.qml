@@ -19,6 +19,7 @@ ShellRoot {
   FileView { id: attached; path: Quickshell.env("XDG_RUNTIME_DIR") + "/attached"; blockAllReads: true; printErrors: false }
   FileView { id: quiet; path: Quickshell.env("XDG_RUNTIME_DIR") + "/quiet.json"; blockWrites: true; printErrors: false }
   FileView { id: notifications; path: Quickshell.env("XDG_RUNTIME_DIR") + "/notifications"; blockAllReads: true; printErrors: false }
+  FileView { id: replyStage; path: Quickshell.env("XDG_RUNTIME_DIR") + "/reply-stage"; atomicWrites: true; blockWrites: true }
 
   PanelWindow {
     anchors { top: true; left: true; right: true }
@@ -497,6 +498,35 @@ ShellRoot {
           service.apply(0, JSON.stringify({room:"B", member:"dot", items:[]}))
           field.text = restartDraft
           check(savedDraft() === restartDraft, "The draft is missing before restart")
+          widget.close()
+          widget.settings = {notifications:"replies", replyIn:"system"}
+          service.sent()
+          break
+        case 26:
+          // Let the immediate read finish before making the first reply available.
+          if (service.lastId !== "B") return
+          check(service.awaitingReply && service.watching && !widget.panelOpen, "Did not watch for the first reply with the panel closed")
+          replyStage.setText("1")
+          break
+        case 27:
+          notifications.reload()
+          if (!notifications.text().includes("Rephrased question.")) return
+          check(service.lastId === "rephrase" && !service.awaitingReply && service.watching && !widget.panelOpen,
+            "The reformulation did not leave the conversation watched for a follow-up")
+          test.closedAt = Date.now()
+          replyStage.setText("2")
+          break
+        case 28:
+          notifications.reload()
+          if (!notifications.text().includes("Final answer.")) return
+          check(Date.now() - closedAt >= 4000, "Kept polling at the first-reply cadence after the reformulation")
+          check(service.lastId === "final" && !widget.panelOpen, "Did not detect the follow-up with the panel closed")
+          var notices = notifications.text().split("\n").filter(function(line) {
+            return line.endsWith(" Rephrased question.") || line.endsWith(" Final answer.")
+          })
+          check(notices.length === 2 && notices[0].endsWith(" Rephrased question.") && notices[1].endsWith(" Final answer."),
+            "The two replies did not produce one notification each, in order")
+          replyStage.setText("0")
           console.log("PANEL TEST PASSED")
           Qt.quit()
           break
