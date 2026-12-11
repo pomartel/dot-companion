@@ -13,17 +13,19 @@
       radial-gradient(ellipse 620px 520px at 78% 55%, rgba(230,142,13,.10), transparent 70%),
       #121212;
     color: #bebebe; font-family: JBM, monospace;
-    display: grid; grid-template-columns: 1fr 528px; align-items: start;
-    padding: 0 44px 0 56px;
+    display: grid; grid-template-columns: 1fr 440px; align-items: center;
+    padding: 0 84px;
   }
   /* Wide two-column cards show only the top two thirds of the artwork. */
-  .copy { padding-top: 40px; }
+  .copy { align-self: start; padding-top: 46px; }
+  .wave { display: block; margin-top: 54px; width: 510px; }
   .title { font-size: 100px; font-weight: 700; line-height: .98; letter-spacing: -.02em; color: #eaeaea; }
   .title .dot { color: #e68e0d; }
   .rule { width: 120px; height: 8px; background: #e68e0d; margin: 18px 0 16px; }
   .tagline { font-size: 45px; font-weight: 700; line-height: 1.22; color: #bebebe; }
   .shot {
-    margin-top: 46px; border-radius: 22px; overflow: hidden;
+    margin-top: 36px;
+    border-radius: 22px; overflow: hidden;
     border: 2px solid #333; box-shadow: 0 30px 80px rgba(0,0,0,.55);
   }
   .shot img { display: block; width: 100%; }
@@ -34,7 +36,26 @@
     <div class="title"><span class="dot">Dot</span><br>Companion</div>
     <div class="rule"></div>
     <div class="tagline">Your ChatGPT Dot,<br>on the Omarchy bar.</div>
+    <svg aria-hidden="true" class="wave" viewBox="0 0 510 100" fill="none">
+      <defs>
+        <linearGradient id="voice">
+          <stop stop-color="#e68e0d" stop-opacity=".32"/>
+          <stop offset=".35" stop-color="#e68e0d"/>
+          <stop offset="1" stop-color="#e68e0d" stop-opacity=".26"/>
+        </linearGradient>
+      </defs>
+      <path stroke="url(#voice)" stroke-width="6" stroke-linecap="round" d="
+        M5 48v4 M15 47v6 M25 48v4 M35 46v8 M45 44v12 M55 46v8
+        M65 42v16 M75 34v32 M85 41v18 M95 44v12 M105 38v24 M115 28v44
+        M125 18v64 M135 31v38 M145 38v24 M155 34v32 M165 14v72 M175 4v92
+        M185 19v62 M195 28v44 M205 38v24 M215 32v36 M225 24v52 M235 35v30
+        M245 44v12 M255 47v6 M265 45v10 M275 40v20 M285 43v14 M295 40v20
+        M305 31v38 M315 22v56 M325 35v30 M335 41v18 M345 33v34 M355 14v72
+        M365 25v50 M375 40v20 M385 35v30 M395 29v42 M405 41v18 M415 46v8
+        M425 48v4 M435 46v8 M445 43v14 M455 46v8 M465 47v6 M475 46v8
+        M485 48v4 M495 49v2 M505 49v2"/>
+    </svg>
   </div>
-  <div class="shot"><img src="panel.png"></div>
+  <div class="shot"><img src="panel.png" alt="Dac replying to a message under the Omarchy bar"></div>
 </body>
 </html>

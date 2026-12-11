@@ -7,6 +7,7 @@ Notable changes to Dot Companion. The version follows
 ## Unreleased
 
 - The marketplace preview keeps the name, tagline and pet visible on wide cards.
+  It highlights the pet and shows a sound wave for dictation.
 
 ## 1.0.0 — 2026-12-11
 
