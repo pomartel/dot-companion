@@ -3,7 +3,7 @@
 Chat with your ChatGPT Dot from the Omarchy bar: read the conversation, type
 or dictate a message, and see the reply.
 
-![The Dot Companion panel open under the Omarchy bar: the Dot's pet above a conversation, and the message box](screenshots/panel.png)
+![The Dot Companion panel open under the Omarchy bar: the Dot's pet above a conversation, a reply on its way, and the message box](screenshots/panel.png)
 
 - Messages with images, links, files and reactions, as on chatgpt.com.
 - Photos, files and screenshots from the **+** beside the message box.
