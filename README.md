@@ -32,16 +32,6 @@ The plugin borrows the ChatGPT session Codex keeps in `auth.json` and renews
 it when it expires. If there is none, the panel offers **Sign in with Codex**.
 A Codex that keeps its session in the system keyring is not supported.
 
-## Use
-
-Click the bar icon to open the conversation; right-click it for the settings. In the message box, `Enter`
-sends, `Shift+Enter` adds a line, `Escape` closes the panel and `Ctrl+,`
-opens the settings.
-
-Scroll up for earlier messages. Click an image or file to open it, and point
-at a message to react. Click the Dot's name for its menu, including **Open in
-ChatGPT** and **Settings**.
-
 ### Commands and shortcuts
 
 ```sh
