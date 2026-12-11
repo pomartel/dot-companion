@@ -5,6 +5,8 @@ or dictate a message, and see the reply.
 
 ![The Dot Companion panel open under the Omarchy bar: the Dot's pet above a conversation, a reply on its way, and the message box](screenshots/panel.png)
 
+▶ [Watch the demo](screenshots/demo.mp4) (24 seconds): a question asked out loud, then one typed in the panel.
+
 - Messages with images, links, files and reactions, as on chatgpt.com.
 - Photos, files and screenshots from the **+** beside the message box.
 - A notification when the Dot replies, in the panel or on the desktop.
