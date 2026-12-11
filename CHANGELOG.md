@@ -6,6 +6,8 @@ Notable changes to Dot Companion. The version follows
 
 ## Unreleased
 
+- The marketplace preview keeps the name, tagline and pet visible on wide cards.
+
 ## 1.0.0 — 2026-12-11
 
 First public version.
