@@ -119,6 +119,11 @@ omarchy agent look plugin .  # render the bar widget
 latest page as JSON; both are read-only. Run `./dot.sh` without arguments for
 the other commands, some of which change the real conversation.
 
+## Releases
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md). Each release bumps
+`version` in `manifest.json` and is tagged `vX.Y.Z`.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

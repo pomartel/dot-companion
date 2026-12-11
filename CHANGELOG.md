@@ -1,0 +1,20 @@
+# Changelog
+
+Notable changes to Omarchy Dot Companion. The version follows
+[Semantic Versioning](https://semver.org/) and matches `version` in
+`manifest.json`; each release is tagged `vX.Y.Z`.
+
+## Unreleased
+
+## 1.0.0 — 2026-12-11
+
+First public version.
+
+- The conversation with your ChatGPT Dot in a panel under the bar: messages
+  with images, links, files and reactions, and earlier messages on scroll.
+- Write or dictate a message, and add photos, files or screenshots from **+**.
+- Dictation from anywhere with a recorded Hyprland shortcut, toggled or held.
+- A notification when the Dot replies, in the panel or on the desktop.
+- The Dot's Codex pet, animated in the panel and optionally on the bar.
+- Settings in the panel, in English, French, Spanish, Portuguese, German and
+  Italian.
