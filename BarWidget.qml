@@ -1,10 +1,9 @@
 import QtQuick
-import QtQuick.Controls
 import Quickshell
-import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Shortcuts.js" as Shortcuts
 
 // A click shows the conversation, with a field to write to the Dot; nothing
 // goes out until the send button or Enter says so. A reply opens the same
@@ -67,9 +66,11 @@ BarWidget {
   // Opened by a reply: the panel leaves the keyboard with the window in use
   // until it is clicked, and goes away by itself.
   property bool quiet: false
+  // A message from the box is going out.
+  property bool sending: false
   // "recording" while the microphone listens, "landing" while the dictated
-  // text is on its way to the field, "sending" while it goes out.
-  property string phase: ""
+  // text is on its way to the field, "sending" while a message goes out.
+  readonly property string phase: sending ? "sending" : dictation.stage
   // The two settings that took over from "replyNotifications", which said
   // "plugin", "system" or "off" and is still read when they are not set.
   readonly property string notifications: {
@@ -101,13 +102,11 @@ BarWidget {
     : service && service.paused ? strings.t("paused") : ""
   readonly property int panelWidth: Math.max(360, Math.min(1000, Math.round(Number(setting("panelWidth", 380))) || 380))
   readonly property int panelHeight: Math.max(280, Math.min(1200, Math.round(Number(setting("panelHeight", 560))) || 560))
-  // The dictation was ended with the send button: what was said goes out.
-  property bool sendWhenLanded: false
   // A dictation started with the panel closed: what was said lands in a field
   // that is not shown, and goes out at once.
-  property bool headless: false
-  readonly property bool canDictate: service !== null && service.dictationAvailable
-  readonly property var landingField: headless ? catcher : composer.field
+  readonly property bool headless: dictation.headless
+  readonly property bool canDictate: dictation.available
+  readonly property var landingField: dictation.landingField
   // What was dictated with the panel closed is on its way out.
   property bool sendingUnseen: false
   // The bar icon shows a dictation the closed panel cannot: lit while it
@@ -115,7 +114,7 @@ BarWidget {
   readonly property bool listening: headless && phase === "recording"
   readonly property bool delivering: (headless && phase === "landing") || sendingUnseen
   // Escape during a dictation: what was said is dropped when it lands.
-  property bool dropped: false
+  readonly property bool dropped: dictation.dropped
   property string problem: ""
   readonly property bool signedOut: service !== null && service.signedOut
 
@@ -141,12 +140,10 @@ BarWidget {
     function onDraftChanged() { root.loadDraft() }
     function onConversationCleared() {
       composer.field.clear()
-      catcher.clear()
       root.problem = ""
       root.sendingUnseen = false
-      if (root.phase === "recording") root.cancelDictation()
-      else if (root.phase === "landing") root.dropped = true
-      else root.phase = ""
+      root.sending = false
+      dictation.forget()
     }
     // Back online, a send that failed for want of a network no longer says so.
     function onOfflineChanged() {
@@ -158,19 +155,11 @@ BarWidget {
     }
   }
   Component.onCompleted: if (service) service.registerWidget(root)
-  Component.onDestruction: {
-    if (phase === "recording" && service) service.dictation("stop", null)
-    if (service) service.unregisterWidget(root)
-  }
+  Component.onDestruction: if (service) service.unregisterWidget(root)
 
   function close() {
     // Text still on its way would be typed into the window underneath.
-    if (phase === "landing") { dropped = true; return }
-    if (phase === "recording") {
-      dropped = true
-      finishDictation()
-      return
-    }
+    if (dictation.stage !== "") { dictation.drop(); return }
     panelOpen = false
     quiet = false
   }
@@ -187,9 +176,6 @@ BarWidget {
     menuOpen = false
     settingsOpen = !settingsOpen
     Qt.callLater(function() { if (panelOpen) (settingsOpen ? settingsView : composer.field).forceActiveFocus() })
-  }
-  function isSettingsKey(event) {
-    return event.key === Qt.Key_Period && (event.modifiers & Qt.ControlModifier)
   }
 
   // The menu over the message box, and what its rows do.
@@ -235,7 +221,7 @@ BarWidget {
 
   function openPanel() {
     // Opened during a dictation without it, the panel takes it over.
-    if (phase === "recording") headless = false
+    dictation.show()
     quiet = false
     panelOpen = true
     if (service) service.checkContext(true)
@@ -276,60 +262,15 @@ BarWidget {
     else startDictation(!panelOpen)
   }
 
-  function cancelDictation() {
-    if (phase !== "recording") return
-    dropped = true
-    finishDictation()
-  }
-
+  function cancelDictation() { dictation.cancel() }
   function startDictation(hidden) {
-    if (!canDictate || phase !== "") return
-    headless = hidden === true
+    if (!dictation.available || phase !== "") return
     problem = ""
-    dropped = false
-    sendWhenLanded = false
-    phase = "recording"
-    service.dictation("start", function(error) {
-      if (!error || root.phase !== "recording") return
-      root.phase = ""
-      root.headless = false
-      root.problem = error
-      root.openPanel()
-    })
+    dictation.start(hidden)
   }
-
-  // The dictation types what it heard into the focused window, so the field
-  // takes the keyboard first.
-  function finishDictation() {
-    if (phase !== "recording") return
-    phase = "landing"
-    if (!headless && !panelOpen) openPanel()
-    focusWait.tries = 0
-    focusWait.restart()
-  }
-
-  function endLanding() {
-    landed.stop()
-    silence.stop()
-    var text = landingField.text
-    var drop = dropped
-    var go = sendWhenLanded
-    var hidden = headless
-    phase = ""
-    dropped = false
-    sendWhenLanded = false
-    headless = false
-    if (hidden) {
-      catcher.text = ""
-      if (!drop && /\S/.test(text)) sendUnseen(text)
-    } else if (drop) {
-      loadDraft()
-      close()
-    } else {
-      if (service) service.setDraft(text)
-      if (go && /\S/.test(text)) send()
-    }
-  }
+  function finishDictation() { dictation.finish(false) }
+  // Dictated text typed into the message box.
+  function heard(text) { dictation.heard(text) }
 
   // Sends what was dictated with the panel closed. Should it fail, the panel
   // opens with the text still there to send again.
@@ -352,12 +293,8 @@ BarWidget {
   // Enter and the send button. During a dictation they end it and send what
   // was said along with what was written.
   function submit() {
-    if (phase === "recording") {
-      sendWhenLanded = true
-      finishDictation()
-    } else {
-      send()
-    }
+    if (phase === "recording") dictation.finish(true)
+    else send()
   }
 
   // What went wrong with a send, in words: offline, the panel's own.
@@ -372,52 +309,44 @@ BarWidget {
     if (!service || service.offline || phase !== "" || service.uploading
         || (!/\S/.test(text) && attachments.length === 0)) return
     problem = ""
-    phase = "sending"
+    sending = true
     petWatching = false
     // The message shows in the conversation at once; the box gets it back
     // should it not go out.
     service.send(text, function(error, code) {
-      root.phase = ""
+      root.sending = false
       if (!error) return
       root.problem = root.failure(error, code)
       if (composer.field.text === "") composer.field.text = text
     })
-    if (phase === "sending") composer.field.clear()
+    if (sending) composer.field.clear()
   }
 
-  Timer {
-    id: focusWait
-    property int tries: 0
-    interval: 100
-    repeat: true
-    onTriggered: {
-      tries++
-      var target = root.landingField
-      if (!target.activeFocus && tries < 15) { target.forceActiveFocus(); return }
-      stop()
-      silence.interval = 30000
-      silence.restart()
-      if (root.service) root.service.dictation("stop", function(error) {
-        if (error) root.problem = error
-        // Nothing was said if nothing lands now. Some dictation transcribes
-        // after its command returns, and gets longer.
-        if (root.phase === "landing" && !landed.running) {
-          silence.interval = root.service && root.service.dictationTypesBeforeReturning ? 700 : 10000
-          silence.restart()
-        }
-      })
+  Dictation {
+    id: dictation
+    service: root.service
+    field: composer.field
+    screen: root.QsWindow.window ? root.QsWindow.window.screen : null
+    onStartFailed: function(error) {
+      root.problem = error
+      root.openPanel()
+    }
+    onStopFailed: function(error) { root.problem = error }
+    onWantsPanel: if (!root.panelOpen) root.openPanel()
+    // What was said: out of sight, it goes out at once; in the box, it stays
+    // there, or goes out when the send button ended the dictation.
+    onDone: function(text, hidden, dropped, sendNow) {
+      if (hidden) {
+        if (!dropped && /\S/.test(text)) root.sendUnseen(text)
+      } else if (dropped) {
+        root.loadDraft()
+        root.close()
+      } else {
+        if (root.service) root.service.setDraft(text)
+        if (sendNow && /\S/.test(text)) root.send()
+      }
     }
   }
-  // Dictated text typed into the field that takes it.
-  function heard(text) { if (phase === "landing" && text !== "") landed.restart() }
-  // Omarchy pastes with Ctrl+Shift+V when the last window was a terminal.
-  function isTerminalPaste(event) {
-    return event.key === Qt.Key_V && (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.ShiftModifier)
-  }
-  // What was said has landed once the field has been still for a moment.
-  Timer { id: landed; interval: 600; onTriggered: root.endLanding() }
-  // Nothing was heard.
-  Timer { id: silence; interval: 30000; onTriggered: root.endLanding() }
 
   Timer { id: sentWink; interval: 1500 }
 
@@ -489,36 +418,6 @@ BarWidget {
     interval: Math.max(1, root.replyTimeout) * 1000
     running: root.replyTimeout > 0 && root.panelOpen && root.quiet && !cardHover.hovered
     onTriggered: root.close()
-  }
-
-  // Omarchy's dictation types into whatever has the keyboard. With the panel
-  // closed, this takes it for the moment the words arrive, showing nothing.
-  PanelWindow {
-    visible: root.headless && root.phase === "landing"
-    screen: root.QsWindow.window ? root.QsWindow.window.screen : null
-    implicitWidth: 1
-    implicitHeight: 1
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "omarchy-dot-dictation"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-    TextArea {
-      id: catcher
-      width: 1
-      height: 1
-      opacity: 0
-      textFormat: TextEdit.PlainText
-      background: null
-      onTextChanged: if (root.phase === "landing") root.heard(text)
-      Keys.onPressed: function(event) {
-        if (root.isTerminalPaste(event)) {
-          catcher.paste()
-          event.accepted = true
-        }
-      }
-    }
   }
 
   KeyboardPanel {
@@ -653,7 +552,7 @@ BarWidget {
         // Holds the keyboard in the settings, its controls passing on what
         // they do not use.
         Keys.onPressed: function(event) {
-          if (root.isSettingsKey(event)) { root.toggleSettings(); event.accepted = true }
+          if (Shortcuts.isSettings(event)) { root.toggleSettings(); event.accepted = true }
           else if (event.key === Qt.Key_Escape) { root.close(); event.accepted = true }
         }
         boundsBehavior: Flickable.StopAtBounds

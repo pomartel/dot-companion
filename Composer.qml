@@ -5,6 +5,7 @@ import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
 import "Icons.js" as Icons
+import "Shortcuts.js" as Shortcuts
 
 // The message box as chatgpt.com draws it: a pill holding a button to add
 // files, the text and a round button to send. With files added, it grows:
@@ -270,13 +271,12 @@ Rectangle {
           return
         }
       }
-      if (widget.isSettingsKey(event)) {
+      if (Shortcuts.isSettings(event)) {
         widget.engage()
         widget.toggleSettings()
         event.accepted = true
       } else if (event.key === Qt.Key_Escape) {
-        if (widget.phase === "landing") widget.dropped = true
-        else widget.close()
+        widget.close()
         event.accepted = true
       } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
         widget.submit()
@@ -285,7 +285,7 @@ Rectangle {
           && root.conversation && root.conversation.copySelection()) {
         // What is selected in a bubble, the box holding the keyboard.
         event.accepted = true
-      } else if (widget.isTerminalPaste(event)) {
+      } else if (Shortcuts.isTerminalPaste(event)) {
         field.paste()
         event.accepted = true
       }
