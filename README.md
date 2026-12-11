@@ -4,7 +4,7 @@ Talk to your ChatGPT Dot without leaving your desktop: open it from the bar,
 type or dictate from anywhere with a shortcut, and get notified when it
 replies.
 
-![Dot Companion: your ChatGPT Dot, on the Omarchy bar. Its panel is open under the bar, the Dot's pet above a conversation and a reply on its way.](preview.png)
+![Dot Companion: your ChatGPT Dot, on the Omarchy bar. Its panel is open under the bar, the Dot's pet above a conversation and a reply on its way.](screenshots/readme.png)
 
 - Messages with images, links, files and reactions, as on chatgpt.com.
 - Photos, files and screenshots from the **+** beside the message box.
