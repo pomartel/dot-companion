@@ -16,9 +16,7 @@ interface as the ChatGPT web app, which can change without notice.
 - Omarchy (Quickshell and Hyprland).
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli), signed in with that
-  account (`codex login`). An API key is not enough. Omarchy does not
-  install it by default: use **Install → AI → CLI**, or
-  `omarchy install ai cli codex`.
+  account (`codex login`). An API key is not enough.
 
 ## Install
 
@@ -26,8 +24,7 @@ interface as the ChatGPT web app, which can change without notice.
 omarchy plugin add https://github.com/pomartel/dot-companion.git --enable
 ```
 
-The plugin borrows the ChatGPT session Codex keeps in `auth.json` (in
-`CODEX_HOME`, the Codex account chosen in Omarchy, or `~/.codex`) and renews
+The plugin borrows the ChatGPT session Codex keeps in `auth.json` and renews
 it when it expires. If there is none, the panel offers **Sign in with Codex**.
 A Codex that keeps its session in the system keyring is not supported.
 
