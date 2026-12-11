@@ -58,10 +58,12 @@ Dictation uses the backend chosen under **Setup → Defaults → Dictation**. Wi
 the panel open, the text lands in the message box for review; with the panel
 closed, it is sent right away.
 
-Example bindings for `~/.config/hypr/bindings.lua`:
+Set **Settings → Dictation → Shortcut** (for example `SUPER + PERIOD`) and the
+plugin binds `dictate` to it in Hyprland while it runs. A shortcut already
+taken by another binding is refused, never stolen. Other commands go in
+`~/.config/hypr/bindings.lua`:
 
 ```lua
-o.bind("SUPER + period", "Dictate to the Dot", "omarchy-shell pomartel.dot-companion dictate")
 o.bind("SUPER + SHIFT + period", "Dot", { panel = "pomartel.dot-companion" })
 ```
 
@@ -79,6 +81,7 @@ Change them from the panel, or in the widget entry of
 | `notifications` | `"replies"` | `"replies"` to messages sent from here, `"always"` for every Dot message, `"off"` |
 | `replyIn` | `"plugin"` | `"plugin"` opens the panel, `"system"` sends a desktop notification |
 | `replyTimeout` | `8` | Seconds before it closes: 1–600 (panel), 8–30 (notification), `0` to keep it open |
+| `dictationShortcut` | None | Modifiers and one key, such as `"SUPER + PERIOD"`, to start and send a dictation |
 | `barIcon` | Cloud | `"pet"` shows the Codex pet on the bar |
 | `language` | Automatic | `"en"`, `"fr"`, `"es"`, `"pt"`, `"de"` or `"it"` (only in `shell.json`) |
 | `panelWidth` | `380` | 360–1000 |

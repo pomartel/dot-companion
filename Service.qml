@@ -923,6 +923,21 @@ Item {
     }
   }
 
+  // The dictation shortcut, bound here once for the shell rather than by the
+  // widget on every bar, from the `dictationShortcut` setting of the widget's
+  // shell.json entry. The widgets hold it: the shell's own copy of the bar
+  // config, handed to a plugin's service, does not follow changes.
+  readonly property string dictationShortcut: {
+    var settings = widgets.length > 0 && widgets[0].settings ? widgets[0].settings : {}
+    return settings.dictationShortcut ? String(settings.dictationShortcut) : ""
+  }
+  property alias shortcut: shortcutManager
+  ShortcutManager {
+    id: shortcutManager
+    enabled: root.shell !== null && root.dictationAvailable
+    value: root.dictationShortcut
+  }
+
   ShellIpc {
     target: "pomartel.dot-companion"
     function sent(): void { root.sent() }

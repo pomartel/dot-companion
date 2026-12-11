@@ -5,7 +5,7 @@ function load(name) {
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", name), "utf8").replace(/^\.pragma library/, ""), context)
   return context
 }
-const Markup = load("Markup.js"), Model = load("Model.js")
+const Markup = load("Markup.js"), Model = load("Model.js"), Shortcut = load("ShortcutModel.js")
 
 // Markup from the network never becomes a tag.
 assert.strictEqual(Markup.render('<img src="https://example.invalid/t">'), '&lt;img src="https://example.invalid/t"&gt;')
@@ -114,4 +114,23 @@ assert.strictEqual(JSON.stringify(unreacted.reactions) + unreacted.rsig, "[]")
 // Every one of the six has ChatGPT's picture.
 for (const dir of ["", "color", "color-light"]) for (const emoji of Model.REACTIONS)
   assert.ok(fs.existsSync(path.join(__dirname, "..", "reactions", dir, Model.GLYPHS[emoji] + ".png")), dir + emoji)
+// The dictation shortcut reads as Hyprland spells it, punctuation included.
+assert.strictEqual(Shortcut.parse("super + .").text, "SUPER + PERIOD")
+assert.strictEqual(Shortcut.parse(" shift+super period ").text, "SUPER + SHIFT + PERIOD")
+assert.strictEqual(Shortcut.parse("control + alt + d").mask, 12)
+assert.strictEqual(Shortcut.parse("").text, "")
+assert.strictEqual(Shortcut.parse("PERIOD"), null)
+assert.strictEqual(Shortcut.parse("SUPER + SUPER + D"), null)
+assert.strictEqual(Shortcut.parse("SUPER + HYPER + D"), null)
+// Another binding on it is a conflict; the plugin's own is not, and is
+// unbound before the new one is bound.
+const binds = Shortcut.bindings("bind\n\tmodmask: 64\n\tsubmap: \n\tkey: period\n\tdescription: Something else\n\n"
+  + "bind\n\tmodmask: 65\n\tsubmap: \n\tkey: period\n\tdescription: Dictate to the Dot\n")
+assert.strictEqual(Shortcut.conflict(binds, Shortcut.parse("SUPER + .")).description, "Something else")
+assert.strictEqual(Shortcut.conflict(binds, Shortcut.parse("SUPER + SHIFT + .")), null)
+assert.strictEqual(Shortcut.registerCode(binds, "SUPER + SHIFT + PERIOD", "ALT + D", "o"),
+  'hl.unbind("SUPER + SHIFT + PERIOD"); hl.bind("ALT + D", hl.dsp.exec_cmd("omarchy-shell pomartel.dot-companion dictate"), '
+  + '{description="Dictate to the Dot"}); _G.__dot_companion_shortcut_owner = "o"')
+assert.strictEqual(Shortcut.registerCode(binds, "SUPER + SHIFT + PERIOD", "", "o"),
+  'hl.unbind("SUPER + SHIFT + PERIOD"); _G.__dot_companion_shortcut_owner = "o"')
 console.log("ok")

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as UI
+import "ShortcutModel.js" as ShortcutModel
 
 // The widget's settings, written to its shell.json entry as they change.
 ColumnLayout {
@@ -145,6 +146,52 @@ ColumnLayout {
     textFormat: Text.PlainText
     text: root.strings.t(timeout.notifying ? "settingsReplyTimeoutSystem" : "settingsReplyTimeoutPanel")
     color: root.widget.faint
+    font.family: Style.font.family
+    font.pixelSize: Style.font.bodySmall
+  }
+
+  // The dictation shortcut, offered only when Omarchy has a dictation.
+  readonly property var shortcut: root.widget.service ? root.widget.service.shortcut : null
+  // Saved on Enter or when the field is left, in Hyprland's spelling when it
+  // reads as a shortcut; the service binds it.
+  function saveShortcut(text) {
+    var parsed = ShortcutModel.parse(text)
+    var value = parsed ? parsed.text : String(text).trim()
+    if (value !== String(root.widget.setting("dictationShortcut", "") || "")) root.widget.save({dictationShortcut: value || null})
+    shortcutField.text = value
+  }
+
+  Rule { visible: root.widget.canDictate }
+
+  Heading { visible: root.widget.canDictate; text: root.strings.t("settingsDictation") }
+  RowLayout {
+    Layout.fillWidth: true
+    visible: root.widget.canDictate
+    Name { text: root.strings.t("settingsShortcut") }
+    UI.TextField {
+      id: shortcutField
+      Layout.preferredWidth: root.controlWidth
+      text: String(root.widget.setting("dictationShortcut", "") || "")
+      placeholderText: root.strings.t("settingsShortcutOff")
+      foreground: Commons.Color.popups.text
+      onAccepted: root.saveShortcut(text)
+      onEditingFinished: root.saveShortcut(text)
+    }
+  }
+  // What the field takes, or why the shortcut is not bound.
+  Text {
+    Layout.fillWidth: true
+    Layout.topMargin: -Style.space(4)
+    visible: root.widget.canDictate
+    wrapMode: Text.Wrap
+    horizontalAlignment: Text.AlignRight
+    textFormat: Text.PlainText
+    readonly property string problem: root.shortcut ? root.shortcut.problem : ""
+    text: problem === "conflict" ? root.strings.t("settingsShortcutTaken").arg(root.shortcut.takenBy || "?")
+      : problem === "invalid" ? root.strings.t("settingsShortcutInvalid")
+      : problem !== "" ? root.strings.t("settingsShortcutFailed")
+      : root.strings.t("settingsShortcutHint")
+    color: problem !== "" ? Commons.Color.urgent : root.widget.faint
     font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
   }
