@@ -14,23 +14,7 @@ import qs.Ui
 // closed: once to start, once more to send what was said. `dictateStart` and
 // `dictateStop` do one each, for a key held down; `dictateCancel` drops it.
 //
-// Settings, in the widget's shell.json entry:
-//   "notifications"             what the Dot says that shows by itself:
-//                               "replies" its reply to a message sent from
-//                               here (unless set), "always" every new message,
-//                               read every minute, "off" nothing
-//   "replyIn"                   where it shows: "plugin" opens the panel
-//                               (unless set), "system" sends a desktop
-//                               notification
-//   "replyTimeout"              how many seconds that panel or notification
-//                               stays: 8 unless set, up to 600 for the panel
-//                               and 8 to 30 for a notification, 0 to leave it
-//   "language"                  the panel's language, as "fr": one of the
-//                               catalogs in i18n; Omarchy's unless set
-//   "panelWidth", "panelHeight" the panel's size: 360 to 1000 (380 unless
-//                               set) and 280 to 1200 (560 unless set); the
-//                               height is the most it grows to before the
-//                               conversation scrolls
+// Its settings, in the widget's shell.json entry, are listed in the README.
 BarWidget {
   id: root
 

@@ -18,6 +18,14 @@
 #                                   reactions, in place of the one there was
 #   dot.sh unreact ROOM MESSAGE     take back the reaction to a message
 #   dot.sh check                    verify the connection
+# For the plugin itself:
+#   dot.sh send-receipt ...         as send, but prints {id, room} of the
+#                                   message sent, and does not tell the shell
+#   dot.sh context                  print the signed-in account, hashed, and
+#                                   where Codex keeps its session, as JSON,
+#                                   without a request
+#   dot.sh gaze PET                 look for the sheet that lets PET follow
+#                                   the pointer, in the background
 # Exits with 3 when Codex is not signed in to ChatGPT.
 set +x
 set -euo pipefail
@@ -334,38 +342,38 @@ fetch_images() {
   if ((count > 0)); then find "$dir" -maxdepth 1 -type f -mtime +60 -delete 2>/dev/null || true; fi
 }
 
-# The shell can check the local identity before restoring the message cache.
-if [[ ${1:-} == context ]]; then
-  mkdir -p -- "$cache" && chmod 700 -- "$cache"
-  state=${XDG_STATE_HOME:-$HOME/.local/state}/pomartel.dot-companion
-  { mkdir -p -- "$state" && chmod 700 -- "$state"; } || true
-  # Images and the avatar were once shared by every conversation.
-  rm -rf -- "${cache:?}/files" "${cache:?}/avatar"
-  account=''
-  read_session || account=''
-  jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
-  exit
-fi
-case ${1:-} in
-  messages|check|send|send-receipt|upload|file|react|unreact)
-    read_session || stop $? 'Cannot read the Codex session.'
-    session_read=1 ;;
-esac
-
-# In the background, after a read: a search that failed is tried again the
-# next day rather than the next week.
-if [[ ${1:-} == gaze ]]; then
-  [[ ${2:-} =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || exit 1
-  find_gaze "$2" || { touch -d '6 days ago' -- "$cache/pet-$2.gaze.checked" 2>/dev/null; exit 1; }
-  exit
-fi
+# The commands that speak to ChatGPT read the session first: the first
+# request uses what was read here.
+need_session() {
+  read_session || stop $? 'Cannot read the Codex session.'
+  session_read=1
+}
 
 case ${1:-} in
+  # The shell can check the local identity before restoring the message cache.
+  context)
+    mkdir -p -- "$cache" && chmod 700 -- "$cache"
+    state=${XDG_STATE_HOME:-$HOME/.local/state}/pomartel.dot-companion
+    { mkdir -p -- "$state" && chmod 700 -- "$state"; } || true
+    # Images and the avatar were once shared by every conversation.
+    rm -rf -- "${cache:?}/files" "${cache:?}/avatar"
+    account=''
+    read_session || account=''
+    jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
+    ;;
+  # In the background, after a read: a search that failed is tried again the
+  # next day rather than the next week.
+  gaze)
+    [[ ${2:-} =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || exit 1
+    find_gaze "$2" || { touch -d '6 days ago' -- "$cache/pet-$2.gaze.checked" 2>/dev/null; exit 1; }
+    ;;
   check)
+    need_session
     find_room
     printf '%s\n' 'Connection to the Dot verified.'
     ;;
   messages)
+    need_session
     # The plugin passes back the room it was given, to poll with one request.
     name='' avatar='' pet='' presence=null
     if [[ ${2:-} =~ $id_pattern && ${3:-} =~ $id_pattern ]]; then
@@ -428,6 +436,7 @@ case ${1:-} in
     printf '%s\n' "${reply%%$'\n'*}"
     ;;
   upload)
+    need_session
     shift
     room=''
     if [[ ${1:-} == --room ]]; then room=${2:-}; shift 2 || true; fi
@@ -455,6 +464,7 @@ case ${1:-} in
       fail 'The file could not be sent.'
     ;;
   send|send-receipt)
+    need_session
     mode=$1
     shift
     room=''
@@ -509,6 +519,7 @@ case ${1:-} in
     printf '%s\n' 'Message sent to the Dot.'
     ;;
   file)
+    need_session
     room=${2:-} file_id=${3:-}
     [[ $room =~ $id_pattern && $file_id =~ $id_pattern ]] || fail 'Give a conversation and a file.'
     # The file's address changes: ChatGPT gives the current one, as it does
@@ -536,6 +547,7 @@ case ${1:-} in
     printf '%s\n' "$dir/$name"
     ;;
   react|unreact)
+    need_session
     room=${2:-} message_id=${3:-}
     [[ $room =~ $id_pattern && $message_id =~ $id_pattern ]] || fail 'Give a conversation and a message.'
     url="$api/messaging/rooms/$room/messages/$message_id/reactions"
