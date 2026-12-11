@@ -384,7 +384,6 @@ BarWidget {
     }
 
     DotIcon {
-      id: cloud
       visible: !barPet.shown
       anchors.centerIn: parent
       width: Style.bar.iconCanvas
@@ -394,23 +393,15 @@ BarWidget {
       // Its eyes stay open while it waits for a reply to a message sent from here.
       awake: button.tooltipHovered || root.listening || root.panelOpen || sentWink.running
         || (root.service !== null && root.service.awaitingReply)
-      // It fades in and out while a dictation goes out, lit, and breathes while
-      // a reply is awaited, in its usual color; still with animations off. Two
-      // animations, as a running one keeps the durations it started with.
-      SequentialAnimation {
-        running: root.delivering && Style.duration(450) > 0
-        loops: Animation.Infinite
-        alwaysRunToEnd: true
-        NumberAnimation { target: cloud; property: "opacity"; to: 0.35; duration: Style.duration(450); easing.type: Easing.OutCubic }
-        NumberAnimation { target: cloud; property: "opacity"; to: 1; duration: Style.duration(450); easing.type: Easing.OutCubic }
-      }
-      SequentialAnimation {
-        running: !root.delivering && root.service !== null && root.service.awaitingReply
+      // It breathes while a dictation goes out, lit, and while a reply is
+      // awaited, in its usual color; still with animations off.
+      SequentialAnimation on opacity {
+        running: (root.delivering || (root.service !== null && root.service.awaitingReply))
           && Style.duration(2500) > 0
         loops: Animation.Infinite
         alwaysRunToEnd: true
-        NumberAnimation { target: cloud; property: "opacity"; to: 0.35; duration: Style.duration(2500); easing.type: Easing.InOutSine }
-        NumberAnimation { target: cloud; property: "opacity"; to: 1; duration: Style.duration(2500); easing.type: Easing.InOutSine }
+        NumberAnimation { to: 0.35; duration: Style.duration(2500); easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: Style.duration(2500); easing.type: Easing.InOutSine }
       }
     }
   }
