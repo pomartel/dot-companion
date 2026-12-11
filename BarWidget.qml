@@ -397,11 +397,11 @@ BarWidget {
       // awaited, in its usual color; still with animations off.
       SequentialAnimation on opacity {
         running: (root.delivering || (root.service !== null && root.service.awaitingReply))
-          && Style.duration(2500) > 0
+          && Style.duration(2000) > 0
         loops: Animation.Infinite
         alwaysRunToEnd: true
-        NumberAnimation { to: 0.35; duration: Style.duration(2500); easing.type: Easing.InOutSine }
-        NumberAnimation { to: 1; duration: Style.duration(2500); easing.type: Easing.InOutSine }
+        NumberAnimation { to: 0.5; duration: Style.duration(2000); easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: Style.duration(2000); easing.type: Easing.InOutSine }
       }
     }
   }
