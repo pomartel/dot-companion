@@ -58,11 +58,12 @@ Dictation uses the backend chosen under **Setup → Defaults → Dictation**. Wi
 the panel open, the text lands in the message box for review; with the panel
 closed, it is sent right away.
 
-Click **Settings → Dictation → Shortcut** and press the keys, such as
-`SUPER + PERIOD` (Escape cancels, Backspace removes it), and the plugin binds
-`dictate` to it in Hyprland while it runs. Under **Mode**, **Hold** dictates
-while the key is held down and sends on release instead. A shortcut already
-taken by another binding is refused, never stolen. Other commands go in
+Click **Settings → Dictation → Shortcut**, or its record button, and press
+the keys, such as `SUPER + PERIOD` or `F9` alone (Escape or stop cancels,
+Backspace removes it), and the plugin binds `dictate` to it in Hyprland while
+it runs. Under **Mode**, **Hold** dictates while the key is held down and sends
+on release instead. A shortcut already taken by another binding is refused,
+never stolen. Other commands go in
 `~/.config/hypr/bindings.lua`:
 
 ```lua

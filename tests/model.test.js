@@ -120,6 +120,7 @@ assert.strictEqual(Shortcut.parse(" shift+super period ").text, "SUPER + SHIFT +
 assert.strictEqual(Shortcut.parse("control + alt + d").mask, 12)
 assert.strictEqual(Shortcut.parse("").text, "")
 assert.strictEqual(Shortcut.parse("PERIOD"), null)
+assert.strictEqual(Shortcut.parse("f9").text, "F9")
 assert.strictEqual(Shortcut.parse("SUPER + SUPER + D"), null)
 assert.strictEqual(Shortcut.parse("SUPER + HYPER + D"), null)
 // Another binding on it is a conflict; the plugin's own is not, and is
@@ -151,4 +152,5 @@ assert.strictEqual(JSON.stringify(Shortcut.recorded(0x21, CTRL | SHIFT, 10)), JS
 assert.strictEqual(JSON.stringify(Shortcut.recorded(0x44, 0, 40)), JSON.stringify({done: false, invalid: true, text: "D"}))
 assert.strictEqual(JSON.stringify(Shortcut.recorded(0x01000035, META, 71)), JSON.stringify({done: true, invalid: false, text: "SUPER + F6"}))
 assert.strictEqual(Shortcut.recorded(0xc9, META, 61).invalid, true)
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x01000038, 0, 75)), JSON.stringify({done: true, invalid: false, text: "F9"}))
 console.log("ok")

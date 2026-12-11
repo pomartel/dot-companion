@@ -248,6 +248,9 @@ ShellRoot {
           recorder.press(Qt.Key_Escape, 0, 9)
           check(widget.settings.dictationShortcut === "SUPER + SHIFT + PERIOD" && !recorder.recording, "Escape changed the shortcut")
           recorder.forceActiveFocus()
+          recorder.press(Qt.Key_F9, 0, 75)
+          check(widget.settings.dictationShortcut === "F9", "A function key alone was not taken")
+          recorder.forceActiveFocus()
           recorder.press(Qt.Key_Backspace, 0, 22)
           check(!("dictationShortcut" in widget.settings), "Backspace did not remove the shortcut")
           widget.settingsOpen = false

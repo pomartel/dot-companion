@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as UI
+import "Icons.js" as Icons
 
 // The widget's settings, written to its shell.json entry as they change.
 ColumnLayout {
@@ -165,7 +166,7 @@ ColumnLayout {
     Name { text: root.strings.t("settingsShortcut") }
     ShortcutField {
       id: shortcutField
-      Layout.preferredWidth: root.controlWidth
+      Layout.preferredWidth: root.controlWidth - recordButton.width - Style.space(6)
       value: root.dictationShortcut
       manager: root.shortcut
       strings: root.strings
@@ -174,6 +175,23 @@ ColumnLayout {
       onPicked: function(shortcut) {
         if (shortcut !== root.dictationShortcut) root.widget.save({dictationShortcut: shortcut || null})
       }
+    }
+    // Record starts listening for the keys, stop leaves the shortcut as it was.
+    UI.Button {
+      id: recordButton
+      Layout.preferredWidth: shortcutField.height
+      Layout.preferredHeight: shortcutField.height
+      bordered: true
+      foreground: Commons.Color.popups.text
+      tooltipText: root.strings.t(shortcutField.recording ? "settingsShortcutStop" : "settingsShortcutRecord")
+      onClicked: shortcutField.recording ? shortcutField.done() : shortcutField.forceActiveFocus()
+      PathIcon {
+        anchors.centerIn: parent
+        size: Style.space(12)
+        tint: shortcutField.recording ? Commons.Color.popups.text : Commons.Color.urgent
+        path: shortcutField.recording ? Icons.stop : Icons.record
+      }
+      Accessible.name: tooltipText
     }
   }
   RowLayout {

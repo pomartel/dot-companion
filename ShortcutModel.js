@@ -20,7 +20,8 @@ var SYMBOLS = { ".": "PERIOD", ",": "COMMA", "/": "SLASH", ";": "SEMICOLON", "'"
 var KEY = /^(?:[A-Z0-9]|F(?:[1-9]|[12][0-9]|3[0-5])|SPACE|RETURN|TAB|INSERT|DELETE|HOME|END|PAGE_UP|PAGE_DOWN|PERIOD|COMMA|SLASH|SEMICOLON|APOSTROPHE|GRAVE|MINUS|EQUAL|BRACKETLEFT|BRACKETRIGHT|BACKSLASH|LEFT|RIGHT|UP|DOWN)$/
 
 // "super + ." as { text: "SUPER + PERIOD", mask, key }; "" as no shortcut;
-// null when it is not modifiers and one key.
+// null when it is not modifiers and one key. A function key, such as F9,
+// needs no modifier: it types nothing.
 function parse(value) {
   var raw = String(value || "").trim()
   if (!raw) return { text: "", mask: 0, key: "" }
@@ -36,7 +37,7 @@ function parse(value) {
     seen[modifier] = true
     mask += MODIFIERS[modifier]
   }
-  if (!mask) return null
+  if (!mask && !/^F\d+$/.test(key)) return null
   var mods = ["SUPER", "CTRL", "ALT", "SHIFT"].filter(function(m) { return seen[m] })
   return { text: mods.concat([key]).join(" + "), mask: mask, key: key }
 }
@@ -58,7 +59,7 @@ var SCAN_CODES = { 10: "1", 11: "2", 12: "3", 13: "4", 14: "5", 15: "6", 16: "7"
 
 // The keys held down so far, from a key press: `text` as Hyprland spells it,
 // and `done` once a key other than a modifier completes it. `invalid` when
-// that key cannot be bound, or comes without a modifier.
+// that key cannot be bound, or needs a modifier it came without.
 function recorded(key, modifiers, scanCode) {
   var held = {}
   QT_MODIFIERS.forEach(function(m) { if (modifiers & m[1]) held[m[0]] = true })
@@ -72,7 +73,7 @@ function recorded(key, modifiers, scanCode) {
   else if (held.SHIFT && SCAN_CODES[scanCode]) name = SCAN_CODES[scanCode]
   else if (key >= 0x30 && key <= 0x39) name = String.fromCharCode(key)
   else if (key > 0x20 && key < 0x7f) name = SYMBOLS[String.fromCharCode(key)] || ""
-  var shortcut = name && mods.length ? parse(mods.concat([name]).join(" + ")) : null
+  var shortcut = name ? parse(mods.concat([name]).join(" + ")) : null
   return shortcut ? { done: true, invalid: false, text: shortcut.text }
     : { done: false, invalid: true, text: mods.concat(name ? [name] : []).join(" + ") }
 }
