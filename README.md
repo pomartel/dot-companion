@@ -1,7 +1,3 @@
-
-
-
-
 # Omarchy Dot Companion
 
 Chat with your ChatGPT Dot from the Omarchy bar, and dictate to it from anywhere.
@@ -26,6 +22,8 @@ https://github.com/user-attachments/assets/457633a9-ec73-4ba7-b476-13c1726a6297
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli), signed in with that
   account (`codex login`). An API key is not enough.
+- Optional, for dictation: a dictation backend set up in Omarchy
+  (**Setup → Defaults → Dictation**).
 
 ## Install
 
@@ -37,7 +35,7 @@ The plugin borrows the ChatGPT session Codex keeps in `auth.json` and renews
 it when it expires. If there is none, the panel offers **Sign in with Codex**.
 A Codex that keeps its session in the system keyring is not supported.
 
-### Commands and shortcuts
+## Commands and shortcuts
 
 ```sh
 omarchy-shell pomartel.dot-companion toggle         # open or close the panel
