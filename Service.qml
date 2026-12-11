@@ -7,7 +7,7 @@ import "Markup.js" as Markup
 import "Model.js" as Model
 
 // The Dot's conversation, shared by the widget on every bar. It is read when
-// a panel opens, and every few seconds for five minutes after a send from
+// a panel opens, and every few seconds for three minutes after a send from
 // here, so the reply shows up by itself. An open panel reads it every few
 // seconds too, and a widget set to notify of every message every minute.
 // Nothing runs otherwise: a message sent from the web or a phone is there the
@@ -686,7 +686,7 @@ Item {
   Component.onDestruction: flushDraft()
 
   // The Dot is not waited on for ever.
-  Timer { id: patience; interval: 300000; onTriggered: root.awaitingReply = false }
+  Timer { id: patience; interval: 180000; onTriggered: root.awaitingReply = false }
 
   FileView {
     id: backendFile
@@ -917,7 +917,7 @@ Item {
     running: root.watching
     onTriggered: {
       var since = Date.now() - root.sentAt
-      if (!root.watching || since >= 300000) return
+      if (!root.watching || since >= 180000) return
       interval = since < 60000 ? 2000 : 5000
       root.refresh()
     }
