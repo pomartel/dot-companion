@@ -11,8 +11,10 @@ through the private interface of the web app, with the session Codex keeps.
 - Before committing, run the checks in the README's **Development** section:
   `node tests/model.test.js`, `bash tests/dot.test.sh`,
   `bash tests/panel.test.sh`, `omarchy plugin validate .` and
-  `qmllint -I /usr/share/omarchy/shell *.qml`. For a visual change, look at the
-  result (`omarchy agent look plugin .` or a screenshot).
+  `/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell *.qml`. Use the
+  temporary import root in the README to resolve the shell's `qs.*` modules.
+  For a visual change, check the result with a screenshot or
+  `omarchy agent look plugin .`.
 - `./dot.sh check` and `./dot.sh messages` are read-only. Other `dot.sh`
   commands change the user's real conversation: never run them to test.
 - The interface is in English. Every user-facing string goes through

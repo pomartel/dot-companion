@@ -62,5 +62,20 @@
   "retryFile": "Repetir",
   "removeFile": "Remover %1",
   "file": "Arquivo",
-  "offlineFile": "Sem conexão. O arquivo não foi adicionado."
+  "offlineFile": "Sem conexão. O arquivo não foi adicionado.",
+  "loadImage": "Carregar imagem de %1",
+  "fileLimit": "Uma mensagem pode incluir até %1 arquivos.",
+  "fileMissing": "Escolha um arquivo legível para enviar.",
+  "fileEmpty": "O arquivo está vazio.",
+  "fileLarge": "O arquivo excede %1 MB.",
+  "uploadError": "Não foi possível enviar o arquivo.",
+  "openError": "Não foi possível abrir o arquivo.",
+  "reactionError": "A reação não foi salva.",
+  "noDot": "Nenhum Dot principal disponível para esta conta.",
+  "unconfirmed": "Envio não confirmado. Verifique a conversa antes de tentar novamente.",
+  "emptyMessage": "Escreva uma mensagem ou adicione um arquivo.",
+  "busy": "Há um envio pendente. Tente de novo em instantes.",
+  "dictationStartError": "Não foi possível iniciar o ditado. Verifique o microfone.",
+  "dictationStopError": "Não foi possível parar o ditado.",
+  "pickerError": "Não foi possível abrir o seletor de arquivos."
 }

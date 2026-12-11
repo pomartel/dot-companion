@@ -51,6 +51,37 @@ ShellRoot {
   }
 
   function check(condition, description) { if (!condition) throw Error(description) }
+  function box() {
+    var item = field.parent
+    while (item && item.field !== field) item = item.parent
+    return item
+  }
+  FileView {
+    id: translations
+    path: Qt.resolvedUrl("Dot/i18n/" + (widget.settings.language || "en") + ".json").toString().replace(/^file:\/\//, "")
+    blockAllReads: true
+    printErrors: false
+  }
+  function checkErrors() {
+    var catalog = JSON.parse(translations.text())
+    for (var key of ["busy", "signInTitle", "unreachable", "noDot", "offlineSend", "offlineFile",
+      "fileMissing", "fileEmpty", "uploadError", "openError", "reactionError", "unconfirmed", "emptyMessage",
+      "dictationStartError", "dictationStopError", "pickerError", "fileLimit 10", "fileLarge 50"]) {
+      var parts = key.split(" ")
+      var expected = catalog[parts[0]]
+      if (parts.length > 1) expected = expected.arg(parts[1])
+      check(widget.errorText(key) === expected, "Untranslated error " + key + " in " + widget.settings.language)
+    }
+  }
+  function checkDraft(height, withFile) {
+    var editor = find(box(), function(x) { return x.contentY !== undefined && x.flickableDirection === Flickable.VerticalFlick })
+    var cursor = field.mapToItem(editor, 0, field.cursorRectangle.y).y
+    check(widget.panelHeight === height && box().expanded === withFile, "Missing layout: " + height + "/" + withFile)
+    check(box().height <= box().maxHeight + 1 && editor.contentHeight > editor.height,
+      "Draft overflow: " + box().height + "/" + box().maxHeight + ", content " + editor.contentHeight + "/" + editor.height)
+    check(cursor >= -1 && cursor + field.cursorRectangle.height <= editor.height + 1,
+      "Cursor out of view: " + cursor + "/" + editor.height)
+  }
   function find(item, predicate) {
     if (predicate(item)) return item
     for (var child of item.children) {
@@ -180,7 +211,7 @@ ShellRoot {
           releaseNew.running = true
           break
         case 9:
-          if (!said(events, "opened " + service.cacheDir + "/rooms/B/downloads/shared/test.txt")) return
+          if (!said(events, "opened " + service.privateDir + "/rooms/B/downloads/shared/test.txt")) return
           check(!service.fetchingFiles.shared, "Completed download still busy")
           deny.setText("1")
           service.attach([fixture], false)
@@ -197,7 +228,7 @@ ShellRoot {
           field.text = "Try later"
           widget.submit()
           check(!service.pending.length && field.text === "Try later", "Sent without the refused attachment")
-          var retry = find(field.parent.parent, function(x) { return x.visible && typeof x.retryUpload === "function" })
+          var retry = find(box(), function(x) { return x.visible && typeof x.retryUpload === "function" })
           check(retry, "No retry button on refused upload")
           retry.retryUpload()
           break
@@ -287,6 +318,55 @@ ShellRoot {
         case 23:
           if (Date.now() - closedAt < 600) return
           check(said(events, "shot started") === 2, "A screenshot started after switching conversations")
+          widget.settings = {language:"en", panelHeight:560, notifications:"off"}
+          widget.open()
+          break
+        case 24:
+          if (!service.room) return
+          checkErrors()
+          check(widget.errorText(service.problem(1, "dot-error fileLimit 10")) === "A message can include up to 10 files.",
+            "English file limit")
+          check(service.problem(1, "unexpected process output") === "unreachable", "Raw process error escaped")
+          field.text = Array.from({length:50}, function(_, i) { return "Line " + (i + 1) }).join("\n")
+          field.cursorPosition = field.length
+          break
+        case 25:
+          checkDraft(560, false)
+          service.attach([fixture], false)
+          break
+        case 26:
+          if (service.uploading) return
+          checkDraft(560, true)
+          widget.settings = {language:"fr", panelHeight:280, notifications:"off"}
+          break
+        case 27:
+          checkDraft(280, true)
+          checkErrors()
+          check(widget.errorText(service.problem(1, "dot-error fileLarge 50")) === "Le fichier dépasse 50 Mo.",
+            "French file size")
+          check(widget.errorText("busy").startsWith("Un envoi"), "French busy message")
+          service.detach(service.attachments[0].key)
+          field.cursorPosition = 0
+          break
+        case 28:
+          checkDraft(280, false)
+          field.cursorPosition = field.length
+          break
+        case 29:
+          checkDraft(280, false)
+          field.clear()
+          widget.close()
+          widget.settings = {language:"fr", notifications:"replies"}
+          service.pausedUntil = Date.now() + 60000
+          ipc.sentMessage(service.room, "cli")
+          service.apply(0, JSON.stringify({room:service.room, member:"dot", items:[
+            {id:service.lastId, dot:false, text:"previous"}, {id:"cli", dot:false, text:"local"},
+            {id:"localReply", dot:true, text:"answer"}, {id:"phone", dot:false, text:"phone"},
+            {id:"remoteReply", dot:true, text:"other answer"}]}))
+          check(widget.quiet && widget.messages[widget.messages.length - 1].id === "localReply"
+            && !service.watching, "The panel included a phone exchange after a local reply")
+          widget.engage()
+          check(widget.messages.length === service.messages.length, "Engaging did not reveal the whole exchange")
           console.log("SESSION TEST PASSED")
           Qt.quit()
           return
@@ -331,7 +411,7 @@ ShellRoot {
           break
         case 1:
           if (!service.loaded) return
-          test.label = find(field.parent.parent.parent, function(x) { return typeof x.text === "string" && x.text.includes(" at ") })
+          test.label = find(box().parent, function(x) { return typeof x.text === "string" && x.text.includes(" at ") })
           check(label, "English timestamp missing")
           test.heightBefore = panel.contentHeight
           widget.save({language:"fr"})
@@ -610,7 +690,7 @@ ShellRoot {
           break
         case 19:
           if (!widget.problem) return
-          check(widget.problem === "No microphone." && !service.dictationOwner && widget.panelOpen && widget.phase === "" && !widget.headless,
+          check(widget.problem === "Could not start dictation. Check your microphone." && !service.dictationOwner && widget.panelOpen && widget.phase === "" && !widget.headless,
             "A dictation that could not start said nothing: " + widget.problem)
           // The conversation's times and spacing.
           check(conv.duration(93) === "1:33" && conv.duration(5) === "0:05" && conv.duration(3600) === "60:00", "Call durations")
@@ -685,7 +765,7 @@ ShellRoot {
           if (service.uploading) return
           check(service.attachments.length === 1 && service.attachments[0].state === "ready"
             && service.attachments[0].fileId === "CalpicoFile_t", "Upload: " + JSON.stringify(service.attachments))
-          check(widget.problem.includes("Give a file"), "A file that could not go in said nothing: " + widget.problem)
+          check(widget.problem === "Choose a readable file to send.", "A file that could not go in said nothing: " + widget.problem)
           // A message of files alone goes out, naming them, and shows them
           // while on its way.
           field.text = ""
@@ -741,13 +821,17 @@ ShellRoot {
           })
           check(notices.length === 2 && notices[0].endsWith(" Rephrased question.") && notices[1].endsWith(" Final answer."),
             "The two replies did not produce one notification each, in order")
+          service.apply(0, JSON.stringify({room:"B", member:"dot", items:[
+            {id:"final", dot:true, text:"Final answer."}, {id:"remote", dot:false, text:"From phone"},
+            {id:"other", dot:true, text:"Phone answer."}]}))
+          check(!service.watching && !service.awaitingReply, "The phone did not end follow-up tracking")
           replyStage.setText("3")
           widget.open()
           break
         case 29:
           if (service.lastId !== "photos") return
           if (said(requests, "https://chatgpt.com/backend-api/test-picture/late") === 0) return
-          check(service.messages[0].text === "Pictures follow" && service.media.pending("late"),
+          check(service.messages[0].text.trim() === "Pictures follow" && service.media.pending("late"),
             "Reading text waited for the picture")
           cache.reload()
           check(!cache.text().includes("test-picture/"), "Temporary addresses in the disk cache")
@@ -762,7 +846,7 @@ ShellRoot {
           releasePicture.setText("yes")
           break
         case 31:
-          var photo = find(field.parent.parent.parent, function(x) { return "source" in x && String(x.source).endsWith("/files/late") })
+          var photo = find(box().parent, function(x) { return "source" in x && String(x.source).endsWith("/files/late") })
           if (!photo || photo.status !== Image.Ready) return
           for (var id of ["a", "b", "c", "d", "late"])
             check(said(requests, "https://chatgpt.com/backend-api/test-picture/" + id) === 1, "Repeated image request for " + id)
@@ -778,6 +862,17 @@ ShellRoot {
           if (retried.busy) return
           check(retried.delay === 60000 && said(requests, "https://chatgpt.com/backend-api/test-picture/a") === 2,
             "Retry did not run independently of a page refresh")
+          notifications.reload()
+          check(!notifications.text().includes("Phone answer."), "Announced a phone reply")
+          check(said(requests, "https://pics.test/preview") === 0, "Automatic third-party contact")
+          var piece = find(box().parent, function(x) { return x.host === "pics.test" })
+          var button = piece && find(piece, function(x) { return typeof x.openAttachment === "function" })
+          check(button && button.opens, "The external preview lacks a load button")
+          button.openAttachment()
+          break
+        case 33:
+          if (service.media.pending("photos~md0")) return
+          check(said(requests, "https://pics.test/preview") === 1, "Click did not load one preview")
           widget.close()
           replyStage.setText("0")
           console.log("PANEL TEST PASSED")

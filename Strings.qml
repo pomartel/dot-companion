@@ -27,6 +27,12 @@ Item {
     return typeof value === "string" && value.length > 0 ? value : fallback.t(key)
   }
 
+  function error(key) {
+    var parts = key.split(" ")
+    var message = t(parts[0])
+    return parts.length > 1 ? message.arg(parts[1]) : message
+  }
+
   Commons.Translations { id: fallback; directory: root.directory }
 
   FileView {

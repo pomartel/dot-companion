@@ -3,6 +3,7 @@ import Quickshell
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "Model.js" as Model
 import "Shortcuts.js" as Shortcuts
 
 // A click shows the conversation, with a field to write to the Dot; nothing
@@ -27,7 +28,15 @@ BarWidget {
   // Omarchy's Do Not Disturb: the panel does not open by itself while it is on.
   // System notifications need no check, the shell holds them back itself.
   readonly property bool doNotDisturb: service ? service.doNotDisturb : false
-  readonly property var messages: service ? service.messages : []
+  // A later phone exchange can arrive on the same page as the reply.
+  // A quiet card ends at the reply that opened it until the user engages.
+  property string replyId: ""
+  readonly property var messages: {
+    if (!service) return []
+    if (!quiet || !replyId) return service.messages
+    var last = service.messages.findIndex(function(m) { return m.id === root.replyId })
+    return service.messages.slice(0, last + 1)
+  }
   readonly property string dotName: service && service.name ? service.name : strings.t("title")
   property bool panelOpen: false
   // The pet follows the pointer with its eyes: from when the pointer goes
@@ -88,10 +97,7 @@ BarWidget {
     save({notifications: when === "replies" ? null : when, replyIn: where === "plugin" ? null : where,
       replyNotifications: null})
   }
-  readonly property int replyTimeout: {
-    var seconds = Number(setting("replyTimeout", 8))
-    return isNaN(seconds) ? 8 : Math.max(0, Math.min(600, Math.round(seconds)))
-  }
+  readonly property int replyTimeout: Model.notificationSeconds(setting("replyTimeout", Model.SYSTEM_MIN), false)
   // "pet" puts the Dot's own avatar on the bar, in its colors, when it is a
   // Codex pet; the cloud otherwise.
   readonly property bool petOnBar: String(setting("barIcon", "") || "") === "pet"
@@ -154,7 +160,7 @@ BarWidget {
     }
     function onReplied() { header.pet.perform("cheering"); barPet.perform("cheering") }
     function onAttachmentFailed(problem) {
-      root.problem = problem === "offline" ? strings.t("offlineFile") : problem
+      root.problem = root.errorText(problem)
     }
   }
   Component.onCompleted: if (service) service.registerWidget(root)
@@ -192,8 +198,13 @@ BarWidget {
     if (index === 0) pickFiles()
     else if (index === 1) takeScreenshot()
   }
+  function atFileLimit() {
+    if (attachments.length < service.attachmentLimit) return false
+    problem = strings.t("fileLimit").arg(service.attachmentLimit)
+    return true
+  }
   function pickFiles() {
-    if (!service || picking || attachments.length >= service.attachmentLimit) return
+    if (!service || picking || atFileLimit()) return
     problem = ""
     picking = service.pickFiles(strings.t("addFiles"), function(paths) {
       root.picking = false
@@ -203,7 +214,7 @@ BarWidget {
   }
   // The panel closes for the picture, and opens again with it in the box.
   function takeScreenshot() {
-    if (!service || shooting || attachments.length >= service.attachmentLimit) return
+    if (!service || shooting || atFileLimit()) return
     problem = ""
     shotDelay.generation = service.generation
     shooting = true
@@ -251,13 +262,14 @@ BarWidget {
 
   // The Dot said `text`: in reply to a message sent from here, or, when not
   // `prompted`, by itself.
-  function showReply(text, prompted) {
+  function showReply(text, prompted, id) {
     if (panelOpen || notifications === "off" || (!prompted && notifications !== "always")) return
     if (replyIn === "system") {
-      if (service) service.notify(text, replyTimeout <= 0 ? 0 : Math.max(8, Math.min(30, replyTimeout)))
+      if (service) service.notify(text, Model.notificationSeconds(replyTimeout, true))
       return
     }
     if (doNotDisturb) return
+    replyId = id || ""
     quiet = true
     panelOpen = true
   }
@@ -305,10 +317,10 @@ BarWidget {
     else send()
   }
 
-  // What went wrong with a send, in words: offline, the panel's own.
+  function errorText(key) { return strings.error(key) }
   function failure(error, code) {
     if (code === 3) return strings.t("signInTitle")
-    return code === 5 ? strings.t("offlineSend") : error
+    return code === 5 ? strings.t("offlineSend") : errorText(error)
   }
 
   function send() {
@@ -340,10 +352,10 @@ BarWidget {
       if (stage === "" && root.service && root.service.dictationOwner === root) root.service.dictationOwner = null
     }
     onStartFailed: function(error) {
-      root.problem = error
+      root.problem = root.errorText(error)
       root.openPanel()
     }
-    onStopFailed: function(error) { root.problem = error }
+    onStopFailed: function(error) { root.problem = root.errorText(error) }
     onWantsPanel: if (!root.panelOpen) root.openPanel()
     // What was said: out of sight, it goes out at once; in the box, it stays
     // there, or goes out when the send button ended the dictation.
@@ -462,12 +474,13 @@ BarWidget {
       }
 
       Text {
+        id: emptyState
         visible: root.messages.length === 0 && !root.signedOut && !root.settingsOpen
         width: parent.width
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
         text: root.service && root.service.offline ? strings.t("offlineEmpty")
-          : !root.service || root.service.failed ? strings.t("unreachable")
+          : !root.service ? strings.t("unreachable") : root.service.failed ? root.errorText(root.service.fetchProblem)
           : root.service.loaded ? strings.t("empty") : strings.t("loading")
         color: Commons.Color.muted
         font.family: Style.font.family
@@ -551,7 +564,7 @@ BarWidget {
         readonly property real room: Math.max(Style.space(120), panel.heightCap - panel.verticalContentInset
           + panel.topTrim - header.height - column.spacing)
         height: root.messages.length > 0
-          ? Math.min(room, conversation.height - header.height - column.spacing)
+          ? Math.min(room, conversation.height - conversation.topInset)
           : Math.min(contentHeight, room)
         contentHeight: settingsColumn.implicitHeight + Style.space(6)
         clip: true
@@ -581,18 +594,22 @@ BarWidget {
         readonly property bool talking: root.messages.length > 0 && !root.settingsOpen
         readonly property bool writing: !root.signedOut && !root.settingsOpen && !!root.service && !!root.service.account
         width: parent.width
-        height: talking ? conversation.height : writing ? composer.height : 0
+        readonly property real headroom: header.height + column.spacing
+        readonly property real limit: Math.max(Style.space(80) + headroom, panel.heightCap - panel.verticalContentInset
+          + panel.topTrim - (note.visible ? note.height + column.spacing : 0))
+        height: talking ? conversation.y + conversation.height : writing ? composer.height : 0
         visible: talking || writing
 
         Conversation {
           id: conversation
           visible: parent.talking
-          topInset: header.height + column.spacing
+          // With two scrollable areas, keep the title clear of links and
+          // messages even when the available height is small.
+          y: composer.scrolling ? talk.headroom : 0
+          topInset: talk.headroom - y
           bottomInset: (root.signedOut ? 0 : composer.height) + column.spacing
           width: parent.width
-          // The room panelHeight leaves once the rest of the panel is in.
-          maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
-            - (note.visible ? note.height + column.spacing : 0))
+          maxHeight: talk.limit - y
           active: root.panelOpen
           messages: root.messages
           // Opened by a reply, the panel fits it, until it is clicked.
@@ -612,9 +629,12 @@ BarWidget {
           color: Commons.Color.popups.background
         }
 
-
         Composer {
           id: composer
+          // Leave room for the header and one visible reply. When there
+          // are no messages the empty-state label occupies that space.
+          maxHeight: Math.min(Style.space(240), talk.limit - talk.headroom - column.spacing
+            - (root.messages.length ? Style.space(32) : emptyState.implicitHeight))
           z: 1
           anchors.bottom: parent.bottom
           visible: parent.writing

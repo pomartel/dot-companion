@@ -62,5 +62,20 @@
   "retryFile": "Erneut",
   "removeFile": "%1 entfernen",
   "file": "Datei",
-  "offlineFile": "Keine Verbindung. Die Datei wurde nicht hinzugefügt."
+  "offlineFile": "Keine Verbindung. Die Datei wurde nicht hinzugefügt.",
+  "loadImage": "Bild von %1 laden",
+  "fileLimit": "Eine Nachricht kann bis zu %1 Dateien enthalten.",
+  "fileMissing": "Wähle eine lesbare Datei zum Senden aus.",
+  "fileEmpty": "Die Datei ist leer.",
+  "fileLarge": "Die Datei ist größer als %1 MB.",
+  "uploadError": "Die Datei konnte nicht gesendet werden.",
+  "openError": "Die Datei konnte nicht geöffnet werden.",
+  "reactionError": "Die Reaktion wurde nicht gespeichert.",
+  "noDot": "Für dieses Konto ist kein primärer Dot verfügbar.",
+  "unconfirmed": "Versand nicht bestätigt. Prüfe den Chat, bevor du es erneut versuchst.",
+  "emptyMessage": "Schreibe eine Nachricht oder füge eine Datei hinzu.",
+  "busy": "Ein Versand steht noch aus. Versuche es gleich noch einmal.",
+  "dictationStartError": "Diktat konnte nicht gestartet werden. Prüfe dein Mikrofon.",
+  "dictationStopError": "Diktat konnte nicht beendet werden.",
+  "pickerError": "Dateiauswahl konnte nicht geöffnet werden."
 }

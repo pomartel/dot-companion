@@ -62,5 +62,20 @@
   "retryFile": "Réessayer",
   "removeFile": "Retirer %1",
   "file": "Fichier",
-  "offlineFile": "Pas de connexion. Le fichier n’a pas été ajouté."
+  "offlineFile": "Pas de connexion. Le fichier n’a pas été ajouté.",
+  "loadImage": "Charger l’image depuis %1",
+  "fileLimit": "Un message peut contenir jusqu’à %1 fichiers.",
+  "fileMissing": "Choisissez un fichier accessible à envoyer.",
+  "fileEmpty": "Le fichier est vide.",
+  "fileLarge": "Le fichier dépasse %1 Mo.",
+  "uploadError": "Impossible d’envoyer le fichier.",
+  "openError": "Impossible d’ouvrir le fichier.",
+  "reactionError": "La réaction n’a pas été enregistrée.",
+  "noDot": "Ce compte n’a pas de Dot principal disponible.",
+  "unconfirmed": "Envoi non confirmé. Vérifiez la conversation avant de réessayer.",
+  "emptyMessage": "Écrivez un message ou ajoutez un fichier.",
+  "busy": "Un envoi est en attente. Réessayez dans un instant.",
+  "dictationStartError": "Impossible de démarrer la dictée. Vérifiez votre microphone.",
+  "dictationStopError": "Impossible d’arrêter la dictée.",
+  "pickerError": "Impossible d’ouvrir le sélecteur de fichiers."
 }

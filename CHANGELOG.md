@@ -6,6 +6,17 @@ Notable changes to Dot Companion. The version follows
 
 ## Unreleased
 
+- Long drafts scroll inside the message box. The cursor stays in view when
+  you add files or change the panel height.
+- All ten attachments stay visible alongside Markdown previews.
+- External Markdown images show their host and load when clicked.
+- A message sent from another device ends local reply notifications for the
+  previous exchange. The All messages setting still covers both.
+- A verified account change or sign-out clears private media. An hourly
+  local check removes expired files across conversations.
+- The panel explains send, file, reaction and dictation errors in its
+  selected language. The command line reports missing option values.
+
 - The marketplace preview keeps the name, tagline and pet visible on wide cards.
   It highlights the pet and shows a sound wave for dictation.
 - The README uses the same 16:9 image as the Sudomarchy post.

@@ -56,7 +56,12 @@ case $url in
   */messaging/rooms/room1) body='{"type":"DM","app_source":"chatgpt:messaging","id":"'"${DOT_ROOM:-room1}"'","aeon_id":"aeon1","members":[{"aeon_id":"aeon1","account_user_id":"dot1"}]}' ;;
   # A send whose answer was lost is found in the conversation by its request.
   */messages\?limit=10) body=$(jq -c '{items: [{id: "found1", request_id: (if env.LOST == "yes" then .request_id else "other" end)}]}' "$POSTED") ;;
-  */messages\?*) body='{"items":[
+  */messages\?*)
+    if [[ -n ${ROUNDTRIP:-} ]]; then
+      body=$(jq -c '{items:[{id:"echo", account_user_id:"me",created_at:"2026-01-01T00:00:00Z",
+        content:(.content | .attachments |= map(. + {attachment_id:.file_id,file:{name:.file_id}}))}]}' "$POSTED")
+    else
+      body='{"items":[
     {"id":"m2","account_user_id":"dot1","created_at":"2026-01-01T00:00:02Z","content":{"text":"hello\n\n![A bear](<https://pics.test/bear.jpg>)"},
       "reactions":{"me":"👍","dot1":"❤️","x":5}},
     {"id":"m1","account_user_id":"me","created_at":"2026-01-01T00:00:01Z","content":{"text":"hi"}},
@@ -68,7 +73,8 @@ case $url in
       {"attachment_id":"att3","type":"link","url":"https://a.test/","title":"A"},
       {"attachment_id":"att4","type":"call","duration_ms":93040},
       {"attachment_id":"att5","type":"file","file":{"name":"b.png","mime_type":"image/png","download_url":"https://elsewhere.test/b.png"}},
-      {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}' ;;
+      {"attachment_id":"bad id","type":"link","url":"https://a.test/"}]}}]}'
+    fi ;;
   */messages) tee "$POSTED" </dev/fd/3 >/dev/null; body=$(jq -c '{request_id, id: "sent1"}' "$POSTED")
     if [[ ${LOST:-} ]]; then body='{}'; fi ;;
   # Where a sent file is now, as chatgpt.com asks when it opens one.
@@ -127,8 +133,10 @@ signed_in
 mkdir -p "$XDG_CACHE_HOME/pomartel.dot-companion/files" "$XDG_CACHE_HOME/pomartel.dot-companion/rooms/r"
 touch "$XDG_CACHE_HOME/pomartel.dot-companion/avatar"
 run context
-check "legacy shared images removed" "rooms" "$(find "$XDG_CACHE_HOME/pomartel.dot-companion" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd' ')"
+check "legacy shared images removed" "accounts" "$(find "$XDG_CACHE_HOME/pomartel.dot-companion" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort | paste -sd' ')"
 account=$(jq -er .account <<<"$out")
+cache=$XDG_CACHE_HOME/pomartel.dot-companion
+private=$cache/accounts/$account
 check "local session identity" 64 "${#account}"
 check "context makes no requests" 0 "$(requests)"
 DOT_COMPANION_ACCOUNT="different" run send-receipt --room room1 hello
@@ -148,6 +156,7 @@ done
 signed_in
 run page
 check "a new panel page waits only for room and messages" "0 3" "$rc $(requests)"
+check "the panel skips unused presence fields" '{"paused":false}' "$(head -n1 <<<"$out" | jq -c .presence)"
 check "the conversation does not carry download addresses" 0 "$(head -n1 <<<"$out" | grep -Ec 'pics.test|estuary')"
 check "missing media queued separately, excluding the untrusted attachment" \
   'pet:fireball gaze:fireball image:m2~md0 image:att1' "$(tail -n+2 <<<"$out" | cut -f1-2 | tr '\t' ':' | paste -sd' ')"
@@ -166,12 +175,12 @@ check "messages" 0 "$rc"
 check "raw page bounds include filtered messages" '{"oldest":"2026-01-01T00:00:01Z","full":false,"deleted":["m3"]}' "$(jq -c .window <<<"$out")"
 check "messages reply" '{"room":"room1","member":"dot1","name":"Dac","ids":"m1,m2,m5","dot":[false,true,true]}' \
   "$(jq -c '{room, member, name, ids: ([.items[].id] | join(",")), dot: [.items[].dot]}' <<<"$out")"
-check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"file\":\"\",\"w\":4,\"h\":2,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"file\":\"CalpicoFile_a\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"file\":\"\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/att5\"}]" \
+check "what came with a message" "[{\"kind\":\"image\",\"id\":\"att1\",\"name\":\"a.png\",\"file\":\"\",\"w\":4,\"h\":2,\"path\":\"$private/rooms/room1/files/att1\"},{\"kind\":\"file\",\"id\":\"att2\",\"name\":\"a.pdf\",\"file\":\"CalpicoFile_a\",\"w\":0,\"h\":0},{\"kind\":\"link\",\"id\":\"att3\",\"name\":\"A\",\"url\":\"https://a.test/\"},{\"kind\":\"call\",\"id\":\"att4\",\"name\":\"\",\"seconds\":93},{\"kind\":\"image\",\"id\":\"att5\",\"name\":\"b.png\",\"file\":\"\",\"w\":0,\"h\":0,\"path\":\"$private/rooms/room1/files/att5\"}]" \
   "$(jq -c '.items[2].files' <<<"$out")"
-check "an image in the text comes as one sent" "\"hello\" [{\"kind\":\"image\",\"id\":\"m2~md0\",\"name\":\"A bear\",\"w\":0,\"h\":0,\"path\":\"$work/cache/pomartel.dot-companion/rooms/room1/files/m2~md0\"}]" \
+check "an image in the text comes as one sent" "\"hello\" [{\"kind\":\"image\",\"preview\":true,\"id\":\"m2~md0\",\"name\":\"A bear\",\"w\":0,\"h\":0,\"path\":\"$private/rooms/room1/files/m2~md0\"}]" \
   "$(jq -c '.items[1] | (.text | rtrimstr("\n\n")), .files' <<<"$out" | paste -sd' ')"
-check "an image in the text is asked of its site, without the session" "https://pics.test/bear.jpg " "$(grep pics.test "$LOG")"
-check "messages finds the room, then gets the pet and the images" 6 "$(requests)"
+check "standalone reads leave external images alone" 0 "$(grep -c pics.test "$LOG")"
+check "messages finds the room, then gets the pet and ChatGPT images" 5 "$(requests)"
 check "the pet's frames" "$work/cache/pomartel.dot-companion/pet-fireball.webp image/webp" \
   "$(jq -r .pet <<<"$out") $(file --brief --mime-type "$work/cache/pomartel.dot-companion/pet-fireball.webp")"
 check "the pet's frames come from OpenAI, without the session" "https://persistent.oaistatic.com/codex/pets/v1/fireball-spritesheet-v4.webp " \
@@ -192,8 +201,8 @@ check "a sheet not found is looked for again the next day" 1 \
 PET=hoots run messages
 check "a pet Codex has no sheet for gets chatgpt.com's at once" \
   "$work/cache/pomartel.dot-companion/pet-hoots.gaze.webp 0" "$(jq -r .pet <<<"$out") $(wc -l <"$work/spawned")"
-check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$work/cache/pomartel.dot-companion/rooms/room1/files/att1")"
-check "an image from elsewhere is not asked for" 0 "$(find "$work/cache/pomartel.dot-companion/rooms/room1/files" -name att5 | wc -l)"
+check "an image from ChatGPT is kept" image/png "$(file --brief --mime-type "$private/rooms/room1/files/att1")"
+check "an image from elsewhere is not asked for" 0 "$(find "$private/rooms/room1/files" -name att5 | wc -l)"
 check "reactions, the user's and the Dot's" '[{"emoji":"👍","mine":true},{"emoji":"❤️","mine":false}]' "$(jq -c '.items[1].reactions' <<<"$out")"
 check "how the Dot is doing" '{"paused":false,"seen":"2026-12-08T23:20:22.262108Z"}' "$(jq -c .presence <<<"$out")"
 run messages room1 dot1
@@ -251,7 +260,7 @@ check "a send whose answer was lost is found in the conversation" '0 {"id":"foun
 LOST=no run send-receipt --room room1 hello
 check "a send not found in the conversation" "1 4" "$rc $(requests)"
 run file room1 CalpicoFile_a
-saved="$work/cache/pomartel.dot-companion/rooms/room1/downloads/CalpicoFile_a/My notes"
+saved="$private/rooms/room1/downloads/CalpicoFile_a/My notes"
 check "a sent file is downloaded under its own name" "0 $saved" "$rc $out"
 check "a sent file is asked where it is, then fetched" 2 "$(requests)"
 check "the session goes to ChatGPT only" "t|" "$(cut -d' ' -f2- "$LOG" | paste -sd'|')"
@@ -355,6 +364,69 @@ signed_in
 printf '401\nexit6\n' >"$STATUS"
 run messages room1 dot1
 check "renewal offline" 5 "$rc"
+
+echo 200 >"$STATUS"
+run media room1 image m2~md0 <<<'https://pics.test/bear.jpg'
+check "one requested preview, without the session" "0 https://pics.test/bear.jpg " "$rc $(cat "$LOG")"
+for count in 6 7 10; do
+  args=()
+  for ((i=1; i<=count; i++)); do args+=(--attach "file$i"); done
+  for text in 'files' '![a](https://a.test/1) ![b](https://a.test/2) ![c](https://a.test/3) ![d](https://a.test/4)'; do
+    run send --room room1 "${args[@]}" "$text"
+    check "send $count files" 0 "$rc"
+    ROUNDTRIP=1 run page room1 dot1
+    files=$(head -n1 <<<"$out" | jq -c '.items[0].files')
+    check "read all $count files back" "$(jq -c '[.content.attachments[].file_id]' "$POSTED")" \
+      "$(jq -c '[.[] | select(.kind=="file") | .file]' <<<"$files")"
+    if [[ $text != files ]]; then check "independent previews" 4 "$(jq '[.[] | select(.preview)] | length' <<<"$files")"; fi
+  done
+done
+DOT_COMPANION_ACCOUNT=$account run send "${args[@]}" --attach extra text
+check "translated limit" "1 0 dot-error fileLimit 10" "$rc $(requests) $(cat "$work/err")"
+: >"$work/empty"
+DOT_COMPANION_ACCOUNT=$account run upload "$work/empty"
+check "translated file error" "1 0 dot-error fileEmpty" "$rc $(requests) $(cat "$work/err")"
+run upload "$work/empty"
+check "standalone file error" "Dot: The file is empty." "$(cat "$work/err")"
+for command in send send-receipt upload; do
+  : >"$LOG"
+  timeout 2 "$dot" "$command" --room 2>"$work/err"
+  check "$command requires a room value" "2 0" "$? $(requests)"
+done
+run send --attach
+check "missing attachment" "2 0" "$rc $(requests)"
+run send --room --attach other
+check "option instead of a value" "2 0" "$rc $(requests)"
+
+# One local check covers every room, with an independent age for each file.
+mkdir -p "$cache/rooms/legacy/files" "$cache/outgoing" "$private/rooms/other/downloads/doc"
+echo "{\"account\":\"$account\",\"room\":\"legacy\"}" >"$cache/conversation.json"
+touch "$cache/rooms/legacy/files/recent" "$cache/outgoing/new.png" "$work/original"
+touch -d '2 days ago' "$cache/outgoing/old.png"
+touch -d '31 days ago' "$private/rooms/other/downloads/doc/old"
+touch -d '61 days ago' "$cache/rooms/legacy/files/old" "$private/rooms/other/avatar"
+ln -s "$work/original" "$cache/outgoing/link"
+rm -f "$private/.checked"
+run context
+check "age sweep" 0 "$rc"
+check "expired files in all rooms" 0 "$(find "$private" -type f \( -name old -o -name old.png -o -path '*/other/avatar' \) | wc -l)"
+for path in "$private/rooms/legacy/files/recent" "$private/outgoing/new.png" "$work/original"; do
+  check "recent and original files remain" yes "$([[ -f $path ]] && echo yes)"
+done
+touch -d '3 days ago' "$private/outgoing/later.png"
+run context
+check "one sweep per hour" yes "$([[ -f $private/outgoing/later.png ]] && echo yes)"
+echo '{' >"$CODEX_HOME/auth.json"
+run context
+check "uncertain identity keeps cache" yes "$([[ -d $private ]] && echo yes)"
+printf '%s' '{"tokens":{"account_id":"B","access_token":"fixture"}}' >"$CODEX_HOME/auth.json"
+run context
+check "changing accounts removes all private media" yes "$([[ ! -e $private && -f $work/original ]] && echo yes)"
+second=$cache/accounts/$(jq -er .account <<<"$out")
+touch "$second/rooms/avatar"
+echo '{}' >"$CODEX_HOME/auth.json"
+run context
+check "verified logout" yes "$([[ ! -e $second && -f $work/original ]] && echo yes)"
 
 if ((failed)); then exit 1; fi
 echo ok

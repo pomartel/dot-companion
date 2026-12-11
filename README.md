@@ -22,7 +22,8 @@ same conversation.
 
 ## Requirements
 
-- Omarchy with `cmp` (from `diffutils`) to detect changes to the avatar.
+- Omarchy with `cmp` (from `diffutils`) for avatar changes and `flock` (from
+  `util-linux`) to coordinate local cache checks and session renewal.
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli) signed in to that account
   with `codex login`. An API key alone won't work.
@@ -100,20 +101,35 @@ omarchy-shell pomartel.dot-companion refresh        # read the conversation agai
 
 ## Privacy
 
-Messages and files go through `chatgpt.com`; a file is uploaded as soon as you
-add it, as on the web. Session renewal goes to `auth.openai.com`.
+Messages and files go through `chatgpt.com`. Adding a file uploads it
+immediately, even if you never send the message. You can attach up to 10
+files of up to 50 MB each. Session renewal goes to `auth.openai.com`.
 
-The panel shows text first, then downloads up to two images at a time.
-Images embedded in Markdown are requested directly from their HTTPS sites
-without the ChatGPT session. Avatars and animations may also come from
-`*.oaiusercontent.com` and `persistent.oaistatic.com`. Temporary download
-addresses stay out of the conversation cache.
+The panel shows text first, then downloads up to two pictures at a time.
+ChatGPT attachments load automatically. Avatars and downloads can also
+come from `*.oaiusercontent.com`, and pet animations from `chatgpt.com`
+and `persistent.oaistatic.com`.
 
-Locally, the plugin keeps the last 32 messages, images and downloaded files
-in `~/.cache/pomartel.dot-companion`, and the unsent draft in
-`~/.local/state/pomartel.dot-companion`. Switching ChatGPT accounts clears
-both. Screenshots are deleted after a day, opened files after 30 days and
-images after 60.
+Up to four Markdown previews per message appear separately from attachments.
+For an external picture, the panel shows the host. Clicking requests that
+HTTPS address once, without ChatGPT session headers or redirects. The host
+sees your IP address and the requested URL. A failed request needs another
+click. The standalone `messages` command skips external pictures. Temporary
+image addresses stay out of the saved conversation.
+
+The last 32 messages are cached in `~/.cache/pomartel.dot-companion`.
+Private media is grouped by account and conversation. The unsent text is
+stored separately in `~/.local/state/pomartel.dot-companion`. A verified
+sign-out or account change clears the previous account's conversation,
+draft and private media. An unreadable session postpones cleanup. On
+upgrade, the last room and screenshots are migrated when the saved account
+matches. Other unscoped media caches are discarded.
+
+The running plugin checks locally at startup, when the session changes
+and hourly while signed in. It scans all rooms at most once an hour,
+removing cached screenshots older than one day, downloaded documents
+older than 30 days, and images and avatars older than 60 days. Public
+pet animations are shared. Original files you selected are left alone.
 
 ## Remove
 
@@ -132,7 +148,21 @@ node tests/model.test.js     # message model and Markdown
 bash tests/dot.test.sh       # dot.sh against a fake ChatGPT
 bash tests/panel.test.sh     # QML tests in headless Sway
 omarchy plugin validate .
+/usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell *.qml
 omarchy agent look plugin .  # render the bar widget
+```
+
+Use Qt 6 for linting. To resolve Quickshell's `qs.Commons` and `qs.Ui`
+imports outside the running shell, add a temporary import root outside
+the checkout.
+
+```sh
+(
+  imports=$(mktemp -d) || exit 1
+  trap 'rm -f "$imports/qs" && rmdir "$imports"' EXIT
+  ln -s /usr/share/omarchy/shell "$imports/qs" || exit 1
+  /usr/lib/qt6/bin/qmllint -I /usr/share/omarchy/shell -I "$imports" *.qml
+)
 ```
 
 `./dot.sh check` tests the real connection and `./dot.sh messages` prints the

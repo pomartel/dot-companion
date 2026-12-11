@@ -22,6 +22,21 @@ Item {
   }
 
   function pending(id) { return jobs.has("image:" + id) }
+  // Third-party addresses stay in memory. Consent covers only this URL
+  // and this attempt. Refreshing the page never grants it.
+  function deferredHost(id) {
+    var job = jobs.get("image:" + id)
+    return job && job.manual ? job.host : ""
+  }
+  function allow(id) {
+    var job = jobs.get("image:" + id)
+    if (!job || !job.manual || job.busy) return
+    job.manual = false
+    job.delay = job.due = 0
+    jobsChanged()
+    pump()
+  }
+
   function failed(id) {
     var job = jobs.get("image:" + id)
     return job && job.delay > 0
@@ -60,8 +75,16 @@ Item {
       } else if (!page.presence || !["avatar", "pet", "gaze"].includes(kind)) return
       var key = kind + ":" + id
       var existing = jobs.get(key)
-      if (existing) { existing.url = url; return }
-      jobs.set(key, {key: key, kind: kind, id: id, url: url, due: 0, delay: 0, views: new Set(), busy: false})
+      if (existing && existing.url === url) return
+      var host = ""
+      if (kind === "image" && !url.startsWith("https://chatgpt.com/backend-api/")) {
+        const match = /^https:\/\/([a-z0-9.-]+)(?::\d+)?(?:[/?#]|$)/i.exec(url)
+        if (!match) return
+        host = match[1]
+      }
+      if (existing && !host && !existing.host) { existing.url = url; return }
+      jobs.set(key, {key: key, kind: kind, id: id, url: url, host: host, manual: !!host,
+        due: 0, delay: 0, views: new Set(), busy: false})
       if (kind === "image") notify = true
     })
     if (notify) jobsChanged()
@@ -77,7 +100,7 @@ Item {
       if (worker.job) continue
       let next = null, now = Date.now(), wake = Infinity
       jobs.forEach(function(job) {
-        if (job.busy) return
+        if (job.busy || job.manual) return
         if (job.due > now) { wake = Math.min(wake, job.due); return }
         if (!next || (job.views.size && !next.views.size)) next = job
       })
@@ -98,6 +121,7 @@ Item {
     if (jobs.get(job.key) !== job) return
     if (code !== 0 && job.kind === "image") {
       job.busy = false
+      if (job.host) { job.manual = true; jobsChanged(); return }
       job.delay = Math.min(300000, Math.max(30000, job.delay * 2))
       job.due = Date.now() + job.delay
       if (job.delay === 30000) jobsChanged()
@@ -108,7 +132,7 @@ Item {
     if (code !== 0) return
     if (job.kind === "avatar") {
       if (output.trim() === "changed") service.avatarVersion++
-      const path = service.cacheDir + "/rooms/" + service.room + "/avatar"
+      const path = service.privateDir + "/rooms/" + service.room + "/avatar"
       if (service.avatar === path) return
       service.avatar = path
     } else {

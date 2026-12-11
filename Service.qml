@@ -20,6 +20,7 @@ Item {
   property var messages: []
   property bool loaded: false
   property bool failed: false
+  property string fetchProblem: "unreachable"
   // Without a network: what was read stays, and reads start again, sooner
   // than after another failure, once the network changes or comes back.
   property bool offline: false
@@ -42,10 +43,7 @@ Item {
   property int avatarVersion: 0
   // The sheet of frames that animates a Dot whose avatar is a Codex pet.
   property string pet: ""
-  // Whether the Dot is paused and when it last checked in, in milliseconds;
-  // read with its name, and again now and then.
   property bool paused: false
-  property double seen: 0
   property double profileAt: 0
   // A message went out from here and the Dot has not replied yet.
   property bool awaitingReply: false
@@ -71,6 +69,7 @@ Item {
   property var widgets: []
   readonly property string script: decodeURIComponent(Qt.resolvedUrl("dot.sh").toString().replace(/^file:\/\//, ""))
   readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache") + "/pomartel.dot-companion"
+  readonly property string privateDir: cacheDir + "/accounts/" + account
   readonly property string draftPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/pomartel.dot-companion/draft.json"
   property string draft: ""
 
@@ -203,18 +202,6 @@ Item {
   property var sentIds: []
   function remember(id) { if (sentIds.indexOf(id) < 0) sentIds = sentIds.slice(-19).concat([id]) }
 
-  // Whether the user wrote elsewhere, the web or a phone, after the message
-  // `after` and before the Dot said anything.
-  function wroteElsewhere(items, after) {
-    var i = items.length - 1
-    while (i >= 0 && items[i].id !== after) i--
-    if (i < 0) return false
-    for (i++; i < items.length; i++) {
-      if (items[i].dot) return false
-      if (sentIds.indexOf(items[i].id) < 0) return true
-    }
-    return false
-  }
   property int pendingSeed: 0
 
   // Files for the next message, as chatgpt.com takes them: each goes into
@@ -222,13 +209,13 @@ Item {
   // {key, path, name, image, shot, state: "uploading", "failed" or "ready", fileId}
   property var attachments: []
   property int attachmentSeed: 0
-  readonly property int attachmentLimit: 10
+  readonly property int attachmentLimit: Model.ATTACHMENT_LIMIT
   readonly property bool uploading: attachments.some(function(a) { return a.state === "uploading" })
   readonly property bool uploadFailed: attachments.some(function(a) { return a.state === "failed" })
   // A file could not go in: the widget says why.
   signal attachmentFailed(string problem)
   // Screenshots wait here for the message that carries them.
-  readonly property string shotDir: cacheDir + "/outgoing"
+  readonly property string shotDir: privateDir + "/outgoing"
 
   // Adds the files at `paths`, `shot` when the plugin took them itself.
   function attach(paths, shot) {
@@ -243,7 +230,7 @@ Item {
       upload(item)
     }
     if (paths.length > added.length && attachments.length + added.length >= attachmentLimit)
-      attachmentFailed("A message carries up to " + attachmentLimit + " files.")
+      attachmentFailed("fileLimit " + attachmentLimit)
     attachments = attachments.concat(added)
   }
 
@@ -290,7 +277,7 @@ Item {
     if (code !== 0 && code !== 3) {
       if (code === 5) wentOffline()
       detach(key)
-      attachmentFailed(code === 5 ? "offline" : problem(code, error))
+      attachmentFailed(code === 5 ? "offlineFile" : problem(code || 1, error, "uploadError"))
       return
     }
     var next = attachments.slice()
@@ -314,6 +301,7 @@ Item {
   function screenshot(started, done) {
     if (started !== generation || shooter.running || !account || signedOut) return false
     shooter.generation = started
+    shooter.directory = shotDir
     shooter.done = done
     shooter.running = true
     return true
@@ -322,7 +310,7 @@ Item {
   // Sends `text` to the Dot, with the files added for it unless `bare`.
   // `done` gets "" or what went wrong.
   function send(text, done, bare) {
-    if (!account || signedOut) { if (done) done("Sign in to ChatGPT with Codex."); return }
+    if (!account || signedOut) { if (done) done("signInTitle", 3); return }
     if (sender.running || uploading || (!bare && uploadFailed)) { if (done) done("busy"); return }
     var carried = bare ? [] : attachments.filter(function(a) { return a.state === "ready" })
     // Shown at once from where they are, until the conversation has them.
@@ -351,9 +339,13 @@ Item {
     sender.running = true
   }
 
-  function problem(code, text) {
+  // Only a script key and an optional number can reach the panel.
+  function problem(code, text, fallback) {
     if (code === 0) return ""
-    return String(text || "").trim().slice(0, 300) || "exit " + code
+    if (code === 3) return "signInTitle"
+    if (code === 5) return "offlineSend"
+    var match = /^dot-error ([a-zA-Z]+(?: \d+)?)$/.exec(String(text || "").trim())
+    return match ? match[1] : fallback || "unreachable"
   }
 
   // A read that failed, a refused one among them, holds the automatic reads
@@ -392,7 +384,7 @@ Item {
 
   // An image the script downloaded, in whatever shows images.
   function openFile(path) {
-    var directory = cacheDir + "/rooms/" + room + "/files/"
+    var directory = privateDir + "/rooms/" + room + "/files/"
     if (room && String(path).startsWith(directory) && Model.ID.test(String(path).slice(directory.length)))
       Quickshell.execDetached(["xdg-open", String(path)])
   }
@@ -417,11 +409,11 @@ Item {
     fetchingFiles = fetching
     if (!account || signedOut) return
     var path = String(output).trim()
-    var directory = cacheDir + "/rooms/" + room + "/downloads/" + fileId + "/"
+    var directory = privateDir + "/rooms/" + room + "/downloads/" + fileId + "/"
     if (code === 0 && path.startsWith(directory) && path.indexOf("/", directory.length) < 0 && path.length > directory.length)
       Quickshell.execDetached(["xdg-open", path])
     else
-      attachmentFailed(code === 5 ? "offline" : problem(code || 1, error))
+      attachmentFailed(code === 5 ? "offlineFile" : problem(code || 1, error, "openError"))
   }
 
   // Opens the Dot's conversation: in the ChatGPT desktop app when it is
@@ -480,7 +472,7 @@ Item {
   // Only the first line is the conversation. Download jobs stay in memory.
   function readPage(text) {
     var end = text.indexOf("\n")
-    var data = Model.parse(end < 0 ? text : text.slice(0, end))
+    var data = Model.parse(end < 0 ? text : text.slice(0, end), privateDir)
     if (data) data.media = end < 0 ? [] : text.slice(end + 1).trim().split("\n").filter(Boolean)
     return data
   }
@@ -492,18 +484,19 @@ Item {
     if (!data) { pausedUntil = Date.now() + 60000; return }
     if (data.room !== room || data.member !== member || !messages.length) return
     var history = pending.length ? messages.filter(function(m) { return !m.pending }) : messages
-    var merged = Model.merge(history, data.items, 600)
+    var merged = Model.merge(history, data.items, Model.HISTORY_LIMIT)
     reachedStart = merged === history || !merged.length || merged[0].id === messages[0].id
     mediaQueue.update(data, merged, merged !== history)
     if (merged !== history) messages = merged.concat(pending)
   }
 
-  function apply(code, text) {
+  function apply(code, text, error) {
     var data = code === 0 ? readPage(text) : null
     if (code === 4) { clearConversation(); account = ""; checkContext(true); return }
     if (code === 5) { wentOffline(); return }
     offline = false
     offlineDelay = 0
+    if (!data) fetchProblem = problem(code || 1, error)
     failed = !data
     // A refused session, or a renewal that could not reach OpenAI, keeps the
     // conversation: only a different account (code 4 or a new fingerprint)
@@ -523,14 +516,8 @@ Item {
       avatar = data.avatar
       pet = data.pet
       paused = data.presence.paused
-      seen = data.presence.seen
       profileAt = Date.now()
     }
-    // The reply to a message sent from here announces itself, and anything
-    // new for a widget that shows every message.
-    var prompted = watching || awaitingReply
-    var count = prompted ? Model.fresh(data.items, lastId, true)
-      : alwaysWatching ? Model.fresh(data.items, lastId, false) : 0
     var previous = lastId
     lastId = data.items.length ? data.items[data.items.length - 1].id : ""
     // An unchanged conversation is left alone, and so is what draws it.
@@ -538,30 +525,12 @@ Item {
     // missed or deleted since lingers.
     var held = pending.length > 0
     var read = held ? messages.filter(function(m) { return !m.pending }) : messages
-    var merged = restored ? data.items : Model.latest(read, data, 600)
+    var merged = restored ? data.items : Model.latest(read, data, Model.HISTORY_LIMIT)
     restored = false
     if (held) {
-      var ids = new Set(merged.map(function(m) { return m.id }))
-      // A read can land before the send's receipt names the message. The
-      // in-flight bubble then gives way to the first new message of the
-      // user's with its text, so the two are never shown together. Messages
-      // already shown, or claimed by an earlier send, are not it.
-      var known = new Set(read.map(function(m) { return m.id }))
-      var claimed = new Set()
-      pending.forEach(function(m) { if (m.serverId) claimed.add(m.serverId) })
-      pending = pending.filter(function(m) {
-        if (m.serverId) return !ids.has(m.serverId)
-        var since = Date.parse(m.at) - 120000
-        var match = merged.find(function(said) {
-          return !said.dot && !known.has(said.id) && !claimed.has(said.id) && said.text.trim() === m.text
-            && Date.parse(String(said.at).replace(/(\.\d{3})\d+/, "$1")) >= since
-        })
-        if (!match) return true
-        m.serverId = match.id
-        root.remember(match.id)
-        claimed.add(match.id)
-        return false
-      })
+      var result = Model.reconcile(pending, read, merged)
+      pending = result.pending
+      result.matched.forEach(remember)
     }
     merged = withReacting(merged)
     var changed = held || merged !== messages
@@ -569,20 +538,21 @@ Item {
     if (changed) messages = pending.length ? merged.concat(pending) : merged
     if (changed || data.presence || !loaded) keep()
     loaded = true
-    // Set to replies, a message written elsewhere before the Dot answers ends
-    // the wait: what the Dot says next answers that one. A message still on
-    // its way, not yet named, could be taken for it.
-    if (awaitingReply && !alwaysWatching && !pending.some(function(m) { return !m.serverId })
-        && wroteElsewhere(data.items, previous)) {
+    announce(data.items, previous)
+  }
+
+  function announce(items, previous) {
+    var notice = Model.notification(items, previous, watching || awaitingReply, alwaysWatching, sentIds)
+    if (!notice.tracking) {
       awaitingReply = false
       patience.stop()
-      return
     }
-    if (count <= 0) return
+    if (!notice.message) return
     var widget = focusedWidget()
-    var said = data.items.filter(function(item) { return item.dot })
-    if (!panelOpen && (watching || alwaysWatching) && widget)
-      widget.showReply(said.length ? said[said.length - 1].text : "", prompted)
+    if (widget) {
+      if (widget.quiet && (notice.prompted || widget.notifications === "always")) widget.replyId = notice.message.id
+      if (!panelOpen) widget.showReply(notice.message.text, notice.prompted, notice.message.id)
+    }
     awaitingReply = false
     replied()
   }
@@ -592,7 +562,7 @@ Item {
   function keep() {
     if (!room || !member) return
     store.setText(JSON.stringify({account: account, room: room, member: member, name: name, avatar: avatar, pet: pet,
-      presence: {paused: paused}, items: messages.filter(function(m) { return !m.pending }).slice(-32)}) + "\n")
+      presence: {paused: paused}, items: messages.filter(function(m) { return !m.pending }).slice(-Model.PAGE_SIZE)}) + "\n")
   }
 
   property bool restored: false
@@ -614,13 +584,14 @@ Item {
     reactionQueue = []
     sentIds = []
     loaded = false
+    failed = false
+    fetchProblem = "unreachable"
     restored = false
     reachedStart = false
     paused = false
     awaitingReply = false
     attachments.forEach(dropShot)
     attachments = []
-    seen = 0
     profileAt = 0
     pausedUntil = 0
     patience.stop()
@@ -634,7 +605,7 @@ Item {
   function restore() {
     var raw = store.text()
     if (!raw) return
-    var data = Model.parse(raw)
+    var data = Model.parse(raw, privateDir)
     if (!account || !data || data.account !== account) { store.setText(""); return }
     room = data.room
     member = data.member
@@ -654,6 +625,15 @@ Item {
     if (refreshAfter) context.refreshAfter = true
     if (context.running) context.again = true
     else context.running = true
+  }
+
+  // A local-only check also expires private media while the panel is
+  // closed. No conversation read or per-room timer is needed.
+  Timer {
+    interval: 3600000
+    repeat: true
+    running: root.account !== ""
+    onTriggered: root.checkContext(false)
   }
 
   // A session file can be momentarily incomplete or unavailable. Invalidate
@@ -784,13 +764,13 @@ Item {
     property var done: null
     command: ["omarchy-dictation", "start"]
     stdout: StdioCollector {}
-    stderr: StdioCollector { id: startError }
+    stderr: StdioCollector {}
     onExited: function(code) {
       var complete = done
       done = null
       if (code !== 0) stopper.done = null
       else if (root.stopRequested) stopper.running = true
-      if (complete) complete(root.problem(code, startError.text))
+      if (complete) complete(code === 0 ? "" : "dictationStartError")
     }
   }
 
@@ -799,11 +779,11 @@ Item {
     property var done: null
     command: ["omarchy-dictation", "stop"]
     stdout: StdioCollector {}
-    stderr: StdioCollector { id: stopError }
+    stderr: StdioCollector {}
     onExited: function(code) {
       var complete = done
       done = null
-      if (complete) complete(root.problem(code, stopError.text))
+      if (complete) complete(code === 0 ? "" : "dictationStopError")
     }
   }
 
@@ -873,7 +853,10 @@ Item {
           root.reacting = next
         }
         if (code === 5) root.wentOffline()
-        else if (code !== 0) root.notify(root.problem(code, reactError.text), 6)
+        else if (code !== 0) {
+          var widget = root.focusedWidget()
+          if (widget) root.notify(widget.errorText(root.problem(code, reactError.text, "reactionError")), 6)
+        }
         root.refresh(true)
       }
       Qt.callLater(root.nextReaction)
@@ -918,40 +901,39 @@ Item {
     property int generation: 0
     property var done: null
     stdout: StdioCollector { id: picked }
-    stderr: StdioCollector { id: pickError }
+    stderr: StdioCollector {}
     onExited: function(code) {
       var complete = done
       done = null
       if (generation !== root.generation) return
       var paths = code === 0 ? picked.text.split("\n").filter(function(p) { return /^\//.test(p) }) : []
       // 1 is nothing picked; anything else is a chooser that never opened.
-      if (code > 1) root.attachmentFailed(root.problem(code, pickError.text))
+      if (code > 1) root.attachmentFailed("pickerError")
       if (complete) complete(paths)
     }
   }
 
-  // Omasnap saves the picture in a folder of its own, which this names; a
-  // day later, an unsent one is gone.
+  // Give each capture its own folder under the account that requested it.
   Process {
     id: shooter
+    property string directory: ""
     property int generation: 0
     property var done: null
     command: ["sh", "-c", 'dir=$1; mkdir -p -- "$dir" && chmod 700 -- "$dir" || exit 1; '
-      + 'find "$dir" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf -- {} + 2>/dev/null; '
       + 'run=$(mktemp -d -- "$dir/capture.XXXXXX") || exit 1; '
       + 'OMASNAP_SCREENSHOT_DIR=$run omasnap --save; '
       + 'shot=$(find "$run" -maxdepth 1 -type f -name "*.png" -print -quit); '
       + 'if [ -n "$shot" ]; then out="$dir/Screenshot $(date "+%Y-%m-%d at %H.%M.%S")-${run##*.}.png"; mv -f -- "$shot" "$out" && printf "%s\n" "$out"; fi; '
-      + 'rm -rf -- "$run"', "sh", root.shotDir]
+      + 'rm -rf -- "$run"', "sh", directory]
     stdout: StdioCollector { id: shot }
     stderr: StdioCollector {}
     onExited: function(code) {
       var complete = done
       done = null
       var path = shot.text.trim()
-      if (code !== 0 || !path.startsWith(root.shotDir + "/")) path = ""
+      if (code !== 0 || !path.startsWith(directory + "/")) path = ""
       if (generation !== root.generation || !root.account || root.signedOut) {
-        if (path) root.dropShot({shot: true, path: path})
+        if (path) Quickshell.execDetached(["rm", "-f", "--", path])
         if (generation === root.generation && complete) complete("")
         return
       }
@@ -981,9 +963,9 @@ Item {
     property bool again: false
     environment: ({DOT_COMPANION_ACCOUNT: root.account})
     stdout: StdioCollector { id: output }
-    stderr: StdioCollector {}
+    stderr: StdioCollector { id: pageError }
     onExited: function(code) {
-      if (generation === root.generation) root.apply(code, output.text)
+      if (generation === root.generation) root.apply(code, output.text, pageError.text)
       if (again) { again = false; Qt.callLater(function() { root.refresh(true) }) }
     }
   }
@@ -1037,6 +1019,13 @@ Item {
   ShellIpc {
     target: "pomartel.dot-companion"
     function sent(): void { root.sent() }
+    // A standalone send has a receipt too. Treat it as local on the
+    // next read, even when a phone exchange is on that same page.
+    function sentMessage(roomId: string, messageId: string): void {
+      if (!root.account || (root.room && root.room !== roomId) || !Model.ID.test(messageId)) return
+      root.remember(messageId)
+      root.sent()
+    }
     function refresh(): void { root.refresh() }
     function toggle(): void { root.toggleCard() }
     function settings(): void { var w = root.focusedWidget(); if (w) w.toggleSettingsCard() }

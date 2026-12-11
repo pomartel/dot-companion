@@ -39,15 +39,15 @@ assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m; rm", items
 const parsed = Model.parse(JSON.stringify({room: "r1", member: "m1", items: [m("a", true), {id: "b c", text: "x"}, {id: "d", text: 5}]}))
 assert.strictEqual(parsed.items.length, 1)
 assert.strictEqual(parsed.name, "")
-const named = Model.parse(JSON.stringify({room: "r", member: "m", name: " Dac\n<b> ", avatar: "/home/u/.cache/pomartel.dot-companion/rooms/r/avatar", items: []}))
+const directory = "/home/u/.cache/pomartel.dot-companion/accounts/example"
+const named = Model.parse(JSON.stringify({room: "r", member: "m", name: " Dac\n<b> ", avatar: directory + "/rooms/r/avatar", items: []}), directory)
 assert.strictEqual(named.name, "Dac <b>")
-assert.strictEqual(named.avatar, "/home/u/.cache/pomartel.dot-companion/rooms/r/avatar")
+assert.strictEqual(named.avatar, directory + "/rooms/r/avatar")
 assert.strictEqual(named.pet, "")
 assert.strictEqual(named.presence, null)
 const present = Model.parse(JSON.stringify({room: "r", member: "m", presence: {paused: "yes", seen: "2026-12-08T23:20:22.262108Z"}, items: []})).presence
 assert.strictEqual(present.paused, false)
-assert.strictEqual(present.seen, Date.parse("2026-12-08T23:20:22.262Z"))
-assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", presence: {paused: true, seen: "yesterday"}, items: []})).presence.seen, 0)
+assert.strictEqual("seen" in present, false)
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-fireball.webp", items: []})).pet, "/home/u/.cache/pomartel.dot-companion/pet-fireball.webp")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-hoots.gaze.webp", items: []})).pet, "/home/u/.cache/pomartel.dot-companion/pet-hoots.gaze.webp")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", pet: "/home/u/.cache/pomartel.dot-companion/pet-../x.webp", items: []})).pet, "")
@@ -56,15 +56,15 @@ assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", avatar: "
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", items: Array.from({length: 40}, (_, i) => m("i" + i, false))})).items.length, 32)
 
 const withFiles = Model.parse(JSON.stringify({room: "r", member: "m", items: [{id: "a", text: "", files: [
-  {kind: "image", id: "f1", name: "a.png", path: "/home/u/.cache/pomartel.dot-companion/rooms/r/files/f1", w: 4, h: 2},
+  {kind: "image", id: "f1", name: "a.png", path: directory + "/rooms/r/files/f1", w: 4, h: 2},
   {kind: "image", id: "f2", name: "b.png", path: "/etc/passwd"},
-  {kind: "image", id: "f3", name: "c.png", path: "/home/u/.cache/pomartel.dot-companion/rooms/r/files/f1"},
+  {kind: "image", id: "f3", name: "c.png", path: directory + "/rooms/r/files/f1"},
   {kind: "link", id: "f4", name: "A", url: "https://a.test/"},
   {kind: "link", id: "f5", name: "B", url: "file:///etc/passwd"},
   {kind: "call", id: "f6", seconds: 93.4},
   {kind: "file", id: "f7", name: "a\n.pdf", url: "https://a.test/", file: "CalpicoFile_1"},
   {kind: "file", id: "f9", name: "b", file: "../x"},
-  {kind: "script", id: "f8"}]}]})).items[0]
+  {kind: "script", id: "f8"}]}]}), directory).items[0]
 assert.strictEqual(withFiles.files.map(f => f.kind + ":" + f.id).join(), "image:f1,link:f4,call:f6,file:f7,file:f9")
 assert.strictEqual(withFiles.files[2].seconds, 93)
 assert.strictEqual(withFiles.files[3].name, "a .pdf")
@@ -75,13 +75,44 @@ assert.notStrictEqual(withFiles.sig, "")
 assert.strictEqual(Model.parse(JSON.stringify({room: "r", member: "m", items: [m("a", true)]})).items[0].sig, "")
 
 const items = [m("a", true), m("b", false), m("c", true), m("d", true)]
-assert.strictEqual(Model.fresh(items, "b", false), 2)
-assert.strictEqual(Model.fresh(items, "d", true), 0)
-assert.strictEqual(Model.fresh(items, "gone", false), 3)
-assert.strictEqual(Model.fresh(items, "", false), 0)
-assert.strictEqual(Model.fresh(items, "", true), 2)
-assert.strictEqual(Model.fresh([m("a", true)], "", true), 0)
+assert.strictEqual(Model.notification(items, "b", false, true, []).message.id, "d")
+assert.strictEqual(Model.notification(items, "d", true, false, []).message, null)
+assert.strictEqual(Model.notification(items, "gone", false, true, []).message.id, "d")
+assert.strictEqual(Model.notification(items, "", false, true, []).message, null)
+assert.strictEqual(Model.notification(items, "", true, false, ["b"]).message.id, "d")
+assert.strictEqual(Model.notification([m("a", true)], "", true, false, []).message, null)
+assert.strictEqual(Model.notification(items, "", true, false, ["notYetVisible"]).message, null)
+const mixed = items.concat([m("phone", false), m("elsewhere", true)])
+const local = Model.notification(mixed, "b", true, false, ["b"])
+assert.ok(local.prompted && !local.tracking && local.message.id === "d")
+assert.strictEqual(Model.notification(mixed, "d", true, false, ["b"]).message, null)
+assert.strictEqual(Model.notification(mixed, "d", false, false, ["b"]).message, null)
+const all = Model.notification(mixed, "d", true, true, ["b"])
+assert.ok(!all.prompted && !all.tracking && all.message.id === "elsewhere")
+assert.strictEqual(Model.notificationSeconds(0, true), 0)
+assert.strictEqual(Model.notificationSeconds(1, true), 8)
+assert.strictEqual(Model.notificationSeconds(60, true), 30)
+assert.strictEqual(Model.notificationSeconds(601, false), 600)
+const script = fs.readFileSync(path.join(__dirname, "..", "dot.sh"), "utf8")
+assert.ok(script.includes("\nfile_limit=" + Model.ATTACHMENT_LIMIT + "\n"))
+assert.ok(script.includes("\npage_size=" + Model.PAGE_SIZE + "\n"))
+for (const count of [6, 7, 10]) {
+  const files = Array.from({length: count}, (_, i) => ({kind: "file", id: "f" + i}))
+  const previews = Array.from({length: 4}, (_, i) => ({kind: "image", preview: true, id: "p" + i,
+    path: directory + "/rooms/r/files/p" + i}))
+  const input = JSON.stringify({room:"r", member:"m", items:[{id:"a", text:"", files:previews.concat(files)}]})
+  const result = Model.parse(input, directory).items[0].files
+  assert.strictEqual(result.filter(f => f.preview).length, 4)
+  assert.strictEqual(result.filter(f => !f.preview).length, count)
+  assert.strictEqual(Model.parse(input, directory + "2").items[0].files.length, count)
+}
+
 const at = (id, t, text) => ({id, dot: false, at: "2026-12-08T20:0" + t + ":00Z", text: text || "t"})
+const waiting = [at("pending1", 4), at("pending2", 4), Object.assign(at("pending3", 4), {serverId:"ack"})]
+const result = Model.reconcile(waiting, [at("old", 4)], [at("old", 4), at("ack", 4), at("new", 4), at("early", 1)])
+assert.strictEqual(result.matched.join(), "new")
+assert.strictEqual(result.pending.map(m => m.id).join(), "pending2")
+assert.strictEqual(waiting.length, 3)
 const store = [at("b", 2), at("c", 3)]
 assert.strictEqual(Model.merge(store, [at("c", 3)], 10), store)
 assert.strictEqual(Model.merge(store, [at("a", 1)], 10).map(m => m.id).join(), "a,b,c")
@@ -159,4 +190,16 @@ assert.strictEqual(JSON.stringify(Shortcut.recorded(0x44, 0, 40)), JSON.stringif
 assert.strictEqual(JSON.stringify(Shortcut.recorded(0x01000035, META, 71)), JSON.stringify({done: true, invalid: false, text: "SUPER + F6"}))
 assert.strictEqual(Shortcut.recorded(0xc9, META, 61).invalid, true)
 assert.strictEqual(JSON.stringify(Shortcut.recorded(0x01000038, 0, 75)), JSON.stringify({done: true, invalid: false, text: "F9"}))
+const catalog = code => JSON.parse(fs.readFileSync(path.join(__dirname, "../i18n", code + ".json"), "utf8"))
+const en = catalog("en"), fr = catalog("fr")
+for (const language of ["fr", "de", "it", "pt", "es"]) {
+  const strings = catalog(language)
+  assert.deepStrictEqual(Object.keys(strings).sort(), Object.keys(en).sort())
+  for (const [key, value] of Object.entries(en))
+    assert.deepStrictEqual(strings[key].match(/%[0-9]+/g), value.match(/%[0-9]+/g), language + ": " + key)
+}
+for (const key of ["busy", "signInTitle", "unreachable", "noDot", "offlineSend", "offlineFile", "fileLimit",
+  "fileMissing", "fileEmpty", "fileLarge", "uploadError", "openError", "reactionError", "unconfirmed",
+  "emptyMessage", "dictationStartError", "dictationStopError", "pickerError", "loadImage"])
+  assert.ok(en[key] && fr[key] && en[key] !== fr[key], key)
 console.log("ok")

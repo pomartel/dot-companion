@@ -200,14 +200,14 @@ ListView {
     measureReply()
   }
 
-  function nearEnd() { return contentY - originY >= contentHeight - height - 2 }
+  function nearEnd() { return contentY - originY >= contentHeight + bottomMargin - height - 2 }
 
   // What a hand on the list did: it follows the newest message again once
   // back on it, and older messages are read near the top.
   function moved() {
     if (settling) return
     atEnd = nearEnd()
-    if (!atEnd && contentY - originY < Style.space(80) && contentHeight > height && service) service.loadOlder()
+    if (!atEnd && contentY - originY < Style.space(80) && contentHeight + topMargin + bottomMargin > height && service) service.loadOlder()
   }
 
   onMessagesChanged: {
@@ -220,6 +220,7 @@ ListView {
   onContentYChanged: if (moving) moved()
   onContentHeightChanged: if (atEnd) Qt.callLater(settle)
   onHeightChanged: if (atEnd) Qt.callLater(settle)
+  onBottomMarginChanged: if (atEnd) Qt.callLater(settle)
 
   height: Math.min((replyHeight >= 0 ? replyHeight : contentHeight) + topInset + bottomInset, maxHeight)
   topMargin: topInset
@@ -310,32 +311,7 @@ ListView {
     Accessible.role: Accessible.Animation
     Accessible.name: root.strings ? root.strings.t("loadingOlder") : ""
 
-    Shape {
-      anchors.centerIn: parent
-      width: Style.space(18)
-      height: width
-      preferredRendererType: Shape.CurveRenderer
-      RotationAnimator on rotation {
-        running: spinner.visible
-        from: 0; to: 360
-        duration: 800
-        loops: Animation.Infinite
-      }
-      // A faint ring, and a quarter of it darker, turning.
-      ShapePath {
-        strokeColor: Util.alpha(Commons.Color.muted, 0.25)
-        strokeWidth: Style.space(2)
-        fillColor: "transparent"
-        PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: 0; sweepAngle: 360 }
-      }
-      ShapePath {
-        strokeColor: Commons.Color.muted
-        strokeWidth: Style.space(2)
-        fillColor: "transparent"
-        capStyle: ShapePath.RoundCap
-        PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: -90; sweepAngle: 90 }
-      }
-    }
+    DotSpinner { anchors.centerIn: parent; running: spinner.visible; tint: Commons.Color.muted }
   }
 
   // The conversation as chatgpt.com draws it: the user's messages in the
@@ -412,10 +388,11 @@ ListView {
           && entry.y + y < root.contentY + root.height - root.bottomInset
         onInViewChanged: if (waiting) root.service.media.showing(piece, inView)
         Component.onDestruction: if (inView && root.service) root.service.media.showing(piece, false)
-        readonly property bool pictured: modelData.kind === "image" && picture.status !== Image.Error
+        readonly property string host: waiting ? root.service.media.deferredHost(modelData.id) : ""
+        readonly property bool pictured: modelData.kind === "image" && !host && picture.status !== Image.Error
           && !(waiting && root.service.media.failed(modelData.id))
         // An image the Dot wrote in its text, rather than a file sent.
-        readonly property bool written: /~md\d+$/.test(String(modelData.id))
+        readonly property bool written: modelData.preview === true
         // Its own size, from ChatGPT or once read; nothing yet before.
         readonly property real naturalWidth: modelData.w > 0 ? modelData.w : picture.implicitWidth
         readonly property real naturalHeight: modelData.w > 0 && modelData.h > 0 ? modelData.h : picture.implicitHeight
@@ -526,6 +503,9 @@ ListView {
         Rectangle {
           id: chip
           visible: !piece.pictured && !piece.isFile
+          Accessible.role: piece.host ? Accessible.Button : Accessible.StaticText
+          Accessible.name: chipLabel.text
+          Accessible.onPressAction: if (piece.host) pieceArea.openAttachment()
           width: Math.min(chipLabel.implicitWidth, entry.room) + Style.space(12) * 2
           height: chipLabel.implicitHeight + Style.space(7) * 2
           radius: height / 2
@@ -537,19 +517,20 @@ ListView {
             width: Math.min(implicitWidth, entry.room)
             elide: Text.ElideMiddle
             textFormat: Text.PlainText
-            text: piece.modelData.kind === "call"
+            text: piece.host ? root.strings.t("loadImage").arg(piece.host)
+              : piece.modelData.kind === "call"
               ? "\u{F03F2}  " + (root.strings ? root.strings.t("call").arg(root.duration(piece.modelData.seconds)) : "")
               : (piece.modelData.kind === "link" ? "\u{F0337}  " : "\u{F0214}  ") + piece.modelData.name
             color: entry.ink
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
-            font.underline: piece.modelData.kind === "link" && pieceArea.containsMouse
+            font.underline: (!!piece.host || piece.modelData.kind === "link") && pieceArea.containsMouse
           }
         }
 
         MouseArea {
           id: pieceArea
-          readonly property bool opens: (piece.pictured && !piece.waiting) || piece.modelData.kind === "link"
+          readonly property bool opens: !!piece.host || (piece.pictured && !piece.waiting) || piece.modelData.kind === "link"
             || (piece.isFile && !!piece.modelData.file)
           anchors.fill: parent
           enabled: opens
@@ -558,7 +539,8 @@ ListView {
           onClicked: openAttachment()
           function openAttachment() {
             if (!root.service) return
-            if (piece.modelData.kind === "link") root.service.openLink(piece.modelData.url)
+            if (piece.host) root.service.media.allow(piece.modelData.id)
+            else if (piece.modelData.kind === "link") root.service.openLink(piece.modelData.url)
             else if (piece.isFile) root.service.openSent(piece.modelData.file)
             else root.service.openFile(piece.modelData.path)
           }

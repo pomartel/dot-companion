@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Shapes
 import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
@@ -22,46 +21,23 @@ Rectangle {
   property var conversation: null
   // Where the text is written: the panel gives it the keyboard.
   readonly property alias field: field
+  readonly property bool scrolling: editor.contentHeight > editor.height
 
   readonly property real buttonSize: Style.space(26)
   readonly property real pad: Style.space(5)
   readonly property bool expanded: widget.attachments.length > 0
   // The files added show as tiles this size.
-  readonly property real tileSize: Style.space(64)
+  readonly property real tileSize: Math.max(Style.space(32), Math.min(Style.space(64),
+    maxHeight - Style.space(9) - buttonSize - pad - Style.space(34)))
   function fileUrl(path) { return "file://" + String(path).split("/").map(encodeURIComponent).join("/") }
 
-  height: expanded ? tray.y + tray.height + field.implicitHeight + buttonSize + pad
-    : Math.max(field.implicitHeight, buttonSize + pad * 2)
+  required property real maxHeight
+  readonly property real extra: expanded ? tray.y + tray.height + buttonSize + pad : 0
+  // Keep at least one line and the send row in view. A tall draft scrolls
+  // inside the box, independently of the conversation behind it.
+  height: Math.max(buttonSize + pad * 2, extra + editor.height)
   radius: Math.min(height / 2, Style.space(19))
   color: Util.mix(Commons.Color.popups.background, Commons.Color.popups.text, 0.09)
-
-  // A file still going in: a faint ring, a quarter of it turning.
-  component Spinner: Shape {
-    id: spinner
-    property bool running: false
-    width: Style.space(18)
-    height: width
-    preferredRendererType: Shape.CurveRenderer
-    RotationAnimator on rotation {
-      running: spinner.running
-      from: 0; to: 360
-      duration: 800
-      loops: Animation.Infinite
-    }
-    ShapePath {
-      strokeColor: Util.alpha(Commons.Color.popups.text, 0.25)
-      strokeWidth: Style.space(2)
-      fillColor: "transparent"
-      PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: 0; sweepAngle: 360 }
-    }
-    ShapePath {
-      strokeColor: Commons.Color.popups.text
-      strokeWidth: Style.space(2)
-      fillColor: "transparent"
-      capStyle: ShapePath.RoundCap
-      PathAngleArc { centerX: Style.space(9); centerY: Style.space(9); radiusX: Style.space(8); radiusY: Style.space(8); startAngle: -90; sweepAngle: 90 }
-    }
-  }
 
   // The files added, in a row of tiles that scrolls sideways: an image shows
   // itself, a file its name.
@@ -138,7 +114,7 @@ Rectangle {
           anchors.fill: parent
           visible: tile.modelData.state === "uploading"
           color: Util.alpha(Commons.Color.popups.background, 0.55)
-          Spinner { anchors.centerIn: parent; running: parent.visible }
+          DotSpinner { anchors.centerIn: parent; running: parent.visible; tint: Commons.Color.popups.text }
         }
       }
 
@@ -251,80 +227,97 @@ Rectangle {
     Accessible.name: root.strings.t("addMore")
   }
 
-  TextArea {
-    id: field
+  Flickable {
+    id: editor
     x: root.expanded ? 0 : plusButton.x + plusButton.width
     y: root.expanded ? tray.y + tray.height : Math.round((root.height - height) / 2)
     width: (root.expanded ? root.width : sendButton.x) - x
-    height: implicitHeight
-    wrapMode: TextEdit.Wrap
-    textFormat: TextEdit.PlainText
-    readOnly: root.widget.phase === "sending"
-    placeholderText: root.widget.phase === "recording" || root.widget.phase === "landing"
-      ? root.strings.t("listening") : root.strings.t("message")
-    placeholderTextColor: root.widget.faint
-    color: Commons.Color.popups.text
-    selectionColor: Style.selectionFillFor(Commons.Color.popups.text, Commons.Color.accent)
-    selectedTextColor: Commons.Color.popups.text
-    font.family: Qt.application.font.family
-    font.pixelSize: Style.font.subtitle
-    leftPadding: root.expanded ? Style.space(14) : Style.space(6)
-    rightPadding: Style.space(6)
-    topPadding: Style.space(8)
-    bottomPadding: Style.space(8)
-    background: null
-    onTextChanged: {
-      if (root.widget.phase === "landing") root.widget.heard(text)
-      else if (root.widget.service) root.widget.service.setDraft(text)
+    height: Math.min(field.implicitHeight, Math.max(Style.space(32), root.maxHeight - root.extra))
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    flickableDirection: Flickable.VerticalFlick
+    interactive: root.scrolling
+    // TextArea tracks the cursor while typing. Resizing the panel or
+    // adding a file can shrink the viewport without moving the cursor.
+    onHeightChanged: Qt.callLater(ensureCursorVisible)
+    function ensureCursorVisible() {
+      const cursor = field.cursorRectangle
+      const top = cursor.y - field.topPadding
+      const bottom = cursor.y + cursor.height + field.bottomPadding
+      if (top < contentY) contentY = Math.max(0, top)
+      else if (bottom > contentY + height) contentY = Math.max(0, bottom - height)
     }
-    onPressed: root.widget.engage()
-    // Opened by a reply, the panel leaves the keyboard where it was: the box
-    // has the focus within the panel, but shows no cursor until it is
-    // clicked.
-    onCursorVisibleChanged: if (root.widget.quiet && cursorVisible) cursorVisible = false
-    Connections {
-      target: root.widget
-      function onQuietChanged() { field.cursorVisible = !root.widget.quiet && field.activeFocus }
-    }
-    Keys.onPressed: function(event) {
-      var widget = root.widget
-      // The menu of what can be added takes the arrows, Enter and Escape
-      // while it is open.
-      if (widget.addMenuOpen) {
-        if (event.key === Qt.Key_Escape) {
-          widget.addMenuOpen = false
-          event.accepted = true
-          return
-        }
-        if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
-          widget.addChoice = event.key === Qt.Key_Down ? (widget.addChoice + 1) % 2
-            : widget.addChoice <= 0 ? 1 : widget.addChoice - 1
-          event.accepted = true
-          return
-        }
-        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && widget.addChoice >= 0) {
-          widget.chooseAdd(widget.addChoice)
-          event.accepted = true
-          return
-        }
+    TextArea.flickable: TextArea {
+      id: field
+      wrapMode: TextEdit.Wrap
+      textFormat: TextEdit.PlainText
+      readOnly: root.widget.phase === "sending"
+      placeholderText: root.widget.phase === "recording" || root.widget.phase === "landing"
+        ? root.strings.t("listening") : root.strings.t("message")
+      placeholderTextColor: root.widget.faint
+      color: Commons.Color.popups.text
+      selectionColor: Style.selectionFillFor(Commons.Color.popups.text, Commons.Color.accent)
+      selectedTextColor: Commons.Color.popups.text
+      font.family: Qt.application.font.family
+      font.pixelSize: Style.font.subtitle
+      leftPadding: root.expanded ? Style.space(14) : Style.space(6)
+      rightPadding: Style.space(6)
+      topPadding: Style.space(8)
+      bottomPadding: Style.space(8)
+      background: null
+      onTextChanged: {
+        if (root.widget.phase === "landing") root.widget.heard(text)
+        else if (root.widget.service) root.widget.service.setDraft(text)
       }
-      if (Shortcuts.isSettings(event)) {
-        widget.engage()
-        widget.toggleSettings()
-        event.accepted = true
-      } else if (event.key === Qt.Key_Escape) {
-        widget.close()
-        event.accepted = true
-      } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-        widget.submit()
-        event.accepted = true
-      } else if (event.matches(StandardKey.Copy) && field.selectedText === ""
-          && root.conversation && root.conversation.copySelection()) {
-        // What is selected in a bubble, the box holding the keyboard.
-        event.accepted = true
-      } else if (Shortcuts.isTerminalPaste(event)) {
-        field.paste()
-        event.accepted = true
+      onPressed: root.widget.engage()
+      // Opened by a reply, the panel leaves the keyboard where it was: the box
+      // has the focus within the panel, but shows no cursor until it is
+      // clicked.
+      onCursorVisibleChanged: if (root.widget.quiet && cursorVisible) cursorVisible = false
+      Connections {
+        target: root.widget
+        function onQuietChanged() { field.cursorVisible = !root.widget.quiet && field.activeFocus }
+      }
+      Keys.onPressed: function(event) {
+        var widget = root.widget
+        // The menu of what can be added takes the arrows, Enter and Escape
+        // while it is open.
+        if (widget.addMenuOpen) {
+          if (event.key === Qt.Key_Escape) {
+            widget.addMenuOpen = false
+            event.accepted = true
+            return
+          }
+          if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+            widget.addChoice = event.key === Qt.Key_Down ? (widget.addChoice + 1) % 2
+              : widget.addChoice <= 0 ? 1 : widget.addChoice - 1
+            event.accepted = true
+            return
+          }
+          if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && widget.addChoice >= 0) {
+            widget.chooseAdd(widget.addChoice)
+            event.accepted = true
+            return
+          }
+        }
+        if (Shortcuts.isSettings(event)) {
+          widget.engage()
+          widget.toggleSettings()
+          event.accepted = true
+        } else if (event.key === Qt.Key_Escape) {
+          widget.close()
+          event.accepted = true
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+          widget.submit()
+          event.accepted = true
+        } else if (event.matches(StandardKey.Copy) && field.selectedText === ""
+            && root.conversation && root.conversation.copySelection()) {
+          // What is selected in a bubble, the box holding the keyboard.
+          event.accepted = true
+        } else if (Shortcuts.isTerminalPaste(event)) {
+          field.paste()
+          event.accepted = true
+        }
       }
     }
   }

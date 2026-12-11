@@ -44,6 +44,11 @@ case ${*: -1} in
     wait-release "${*: -1}"
     echo fixture >"$2"
     exit 0 ;;
+  https://pics.test/preview)
+    [[ -z $account ]] || exit 22
+    while [[ $1 != --output ]]; do shift; done
+    cp "$TEST_PICTURE" "$2"
+    exit 0 ;;
   */backend-api/test-picture/*)
     [[ ${*: -1} == */late ]] || exit 22
     # This picture cannot finish before the test sees the text.
@@ -65,7 +70,7 @@ case ${*: -1} in
     if [[ -s $XDG_RUNTIME_DIR/reply-stage ]]; then stage=$(<"$XDG_RUNTIME_DIR/reply-stage"); fi
     if [[ $stage == 3 ]]; then
       jq -nc '{items:[{id:"photos", account_user_id:"dot",created_at:"2026-01-01T00:00:03Z",
-        content:{text:"Pictures follow",attachments:[("a","b","c","d","late") as $id |
+        content:{text:"Pictures follow ![Preview](https://pics.test/preview)",attachments:[("a","b","c","d","late") as $id |
           {type:"file",attachment_id:$id,file:{name:$id,mime_type:"image/png",
             download_url:("https://chatgpt.com/backend-api/test-picture/" + $id)}}]}}]}'
       printf '\n200'
@@ -166,5 +171,5 @@ if ! DOT_COMPANION_TEST_SESSION=1 timeout 30s qs -p "$work/config" --no-color >"
 fi
 cmp "$XDG_RUNTIME_DIR/sent" "$work/sent-before-restart"
 test -s "$XDG_RUNTIME_DIR/fixture.txt"
-test -z "$(find "$XDG_CACHE_HOME/pomartel.dot-companion/outgoing" -name '*.png' -print -quit)"
+test -z "$(find "$XDG_CACHE_HOME/pomartel.dot-companion/accounts" -path '*/outgoing/*.png' -print -quit)"
 echo 'Panel tests passed.'

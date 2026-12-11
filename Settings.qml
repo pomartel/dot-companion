@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as UI
+import "Model.js" as Model
 import "Icons.js" as Icons
 
 // The widget's settings, written to its shell.json entry as they change.
@@ -13,10 +14,6 @@ ColumnLayout {
   required property var widget
   required property var strings
   spacing: Style.space(8)
-  // How long a notification stays, the shell's way: 0, or 8 to 30 seconds.
-  function notificationSeconds(seconds) {
-    return seconds <= 0 ? 0 : Math.max(8, Math.min(30, seconds))
-  }
 
   // Every control is as wide as the others.
   readonly property real controlWidth: Style.space(210)
@@ -124,13 +121,13 @@ ColumnLayout {
       id: timeout
       readonly property bool notifying: root.widget.replyIn === "system"
       Layout.preferredWidth: root.controlWidth
-      value: notifying ? root.notificationSeconds(root.widget.replyTimeout) : root.widget.replyTimeout
-      from: 0; to: notifying ? 30 : 600; stepSize: 1
+      value: Model.notificationSeconds(root.widget.replyTimeout, notifying)
+      from: 0; to: notifying ? Model.SYSTEM_MAX : Model.PANEL_SECONDS; stepSize: 1
       // 0 keeps it until it is closed.
       zeroText: root.strings.t("settingsReplyUntilClosed")
       onValueModified: {
         // From 0 up goes to 8, and from 8 down to 0.
-        if (notifying && value > 0 && value < 8) value = root.widget.replyTimeout >= 8 ? 0 : 8
+        if (notifying && value > 0 && value < Model.SYSTEM_MIN) value = root.widget.replyTimeout >= Model.SYSTEM_MIN ? 0 : Model.SYSTEM_MIN
         root.widget.save({replyTimeout: value})
       }
     }

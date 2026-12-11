@@ -62,5 +62,20 @@
   "retryFile": "Retry",
   "removeFile": "Remove %1",
   "file": "File",
-  "offlineFile": "No connection. The file was not added."
+  "offlineFile": "No connection. The file was not added.",
+  "loadImage": "Load image from %1",
+  "fileLimit": "A message can include up to %1 files.",
+  "fileMissing": "Choose a readable file to send.",
+  "fileEmpty": "The file is empty.",
+  "fileLarge": "The file is larger than %1 MB.",
+  "uploadError": "The file could not be sent.",
+  "openError": "The file could not be opened.",
+  "reactionError": "The reaction was not saved.",
+  "noDot": "No primary Dot is available for this account.",
+  "unconfirmed": "Sending was not confirmed. Check the conversation before trying again.",
+  "emptyMessage": "Enter a message or add a file.",
+  "busy": "A send or upload is pending. Try again shortly.",
+  "dictationStartError": "Could not start dictation. Check your microphone.",
+  "dictationStopError": "Could not stop dictation.",
+  "pickerError": "Could not open the file picker."
 }
