@@ -400,8 +400,8 @@ BarWidget {
           && Style.duration(450) > 0
         loops: Animation.Infinite
         alwaysRunToEnd: true
-        NumberAnimation { to: 0.35; duration: Style.duration(root.delivering ? 450 : 1800); easing.type: root.delivering ? Easing.OutCubic : Easing.InOutSine }
-        NumberAnimation { to: 1; duration: Style.duration(root.delivering ? 450 : 1800); easing.type: root.delivering ? Easing.OutCubic : Easing.InOutSine }
+        NumberAnimation { to: 0.35; duration: Style.duration(root.delivering ? 450 : 2500); easing.type: root.delivering ? Easing.OutCubic : Easing.InOutSine }
+        NumberAnimation { to: 1; duration: Style.duration(root.delivering ? 450 : 2500); easing.type: root.delivering ? Easing.OutCubic : Easing.InOutSine }
       }
     }
   }
