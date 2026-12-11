@@ -25,7 +25,7 @@ interface as the ChatGPT web app, which can change without notice.
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/pomartel/dot-companion.git --enable
+omarchy plugin add https://github.com/pomartel/omarchy-dot-companion.git --enable
 ```
 
 The plugin borrows the ChatGPT session Codex keeps in `auth.json` and renews
