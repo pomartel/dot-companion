@@ -6,6 +6,8 @@ Notable changes to Dot Companion. The version follows
 
 ## Unreleased
 
+- The panel uploads up to three attachments at a time and keeps the rest in order.
+
 - Long drafts scroll inside the message box. The cursor stays in view when
   you add files or change the panel height.
 - All ten attachments stay visible alongside Markdown previews.

@@ -152,6 +152,14 @@ ShellRoot {
     property var ipc
     readonly property string url: "https://chatgpt.com/backend-api/messaging/rooms/B/"
     readonly property string fixture: test.runtime + "/fixture.txt"
+    function batch(from, to) {
+      var paths = []
+      for (var i = from; i <= to; i++) paths.push(test.runtime + "/batch" + i + ".txt")
+      service.attach(paths, false)
+    }
+    function release(ids) {
+      Quickshell.execDetached(["touch"].concat(ids.map(function(id) { return test.runtime + "/release-batch" + id })))
+    }
     interval: 120; running: test.sessionTest; repeat: true
     onTriggered: {
       try {
@@ -367,6 +375,45 @@ ShellRoot {
             && !service.watching, "The panel included a phone exchange after a local reply")
           widget.engage()
           check(widget.messages.length === service.messages.length, "Engaging did not reveal the whole exchange")
+          // Hold the first three transfers, then finish the second first.
+          batch(1, 10)
+          break
+        case 30:
+          if (![1,2,3].every(function(i) { return said(events, "batch" + i + " started") })) return
+          check(service.uploading && service.attachments.length === 10 && !said(events, "batch4 started"),
+            "Too many uploads started")
+          service.detach(service.attachments[4].key)
+          batch(11, 11)
+          release([2])
+          break
+        case 31:
+          if (!said(events, "batch4 started")) return
+          check(!said(events, "batch5 started") && !said(events, "batch6 started"), "Queue skipped a busy slot")
+          release([1,3,4,6,7,8,9,10,11])
+          break
+        case 32:
+          if (service.uploading) return
+          var ids = service.attachments.map(function(a) { return a.fileId })
+          check(ids.join() === "batch1,batch2,batch3,batch4,batch6,batch7,batch8,batch9,batch10,batch11"
+            && ids.every(function(id) { return said(events, id + " started") === 1 })
+            && !said(events, "batch5 started"), "Missing, repeated or reordered uploads: " + ids)
+          service.attachments.forEach(function(a) { service.detach(a.key) })
+          batch(12, 15)
+          break
+        case 33:
+          if (![12,13,14].every(function(i) { return said(events, "batch" + i + " started") })) return
+          auth.setText('{"tokens":{"account_id":"C","access_token":"fixture"}}')
+          break
+        case 34:
+          if (service.room !== "C") return
+          check(!service.attachments.length, "Attachments survived the account switch")
+          batch(16, 16)
+          release([12,13,14,16])
+          break
+        case 35:
+          if (service.uploading) return
+          check(!said(events, "batch15 started") && service.attachments.length === 1
+            && service.attachments[0].fileId === "batch16", "Old queue leaked into the new account")
           console.log("SESSION TEST PASSED")
           Qt.quit()
           return

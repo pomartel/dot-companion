@@ -204,12 +204,16 @@ Item {
 
   property int pendingSeed: 0
 
-  // Files for the next message, as chatgpt.com takes them: each goes into
-  // the conversation as soon as it is added, and the message names them.
+  // The attachment list doubles as the queue. "uploading" covers both
+  // waiting and active files, so the message waits for the whole batch.
   // {key, path, name, image, shot, state: "uploading", "failed" or "ready", fileId}
   property var attachments: []
   property int attachmentSeed: 0
   readonly property int attachmentLimit: Model.ATTACHMENT_LIMIT
+  readonly property int uploadLimit: 3
+  readonly property var activeUploads: new Set()
+  readonly property bool canUpload: !!account && !signedOut && !offline
+  onCanUploadChanged: if (canUpload) Qt.callLater(pumpUploads)
   readonly property bool uploading: attachments.some(function(a) { return a.state === "uploading" })
   readonly property bool uploadFailed: attachments.some(function(a) { return a.state === "failed" })
   // A file could not go in: the widget says why.
@@ -227,17 +231,25 @@ Item {
       var item = {key: "a" + (++attachmentSeed), path: path, name: path.slice(path.lastIndexOf("/") + 1).slice(0, 200),
         image: /\.(png|jpe?g|webp|gif)$/i.test(path), shot: shot === true, state: "uploading", fileId: ""}
       added.push(item)
-      upload(item)
     }
     if (paths.length > added.length && attachments.length + added.length >= attachmentLimit)
       attachmentFailed("fileLimit " + attachmentLimit)
     attachments = attachments.concat(added)
+    pumpUploads()
   }
 
-  function upload(item) {
-    var job = uploadJob.createObject(root, {key: item.key, generation: generation,
-      command: room ? [script, "upload", "--room", room, item.path] : [script, "upload", item.path]})
-    job.running = true
+  // A removed file or an old conversation may still have a process
+  // running. Only the process exiting frees its slot.
+  function pumpUploads() {
+    if (!canUpload) return
+    for (const item of attachments) {
+      if (activeUploads.size >= uploadLimit) break
+      if (item.state !== "uploading" || activeUploads.has(item.key)) continue
+      const job = uploadJob.createObject(root, {key: item.key, generation: generation,
+        command: room ? [script, "upload", "--room", room, item.path] : [script, "upload", item.path]})
+      activeUploads.add(item.key)
+      job.running = true
+    }
   }
 
   // Only the user may retry a refused file. Never silently leave it out
@@ -249,7 +261,7 @@ Item {
     var next = attachments.slice()
     next[index] = Object.assign({}, next[index], {state: "uploading"})
     attachments = next
-    upload(next[index])
+    pumpUploads()
   }
 
   // Takes a file back out of the next message.
@@ -265,6 +277,8 @@ Item {
   }
 
   function uploaded(key, jobGeneration, code, text, error) {
+    activeUploads.delete(key)
+    Qt.callLater(pumpUploads)
     if (jobGeneration !== generation) return
     var index = attachments.findIndex(function(a) { return a.key === key })
     if (index < 0) return

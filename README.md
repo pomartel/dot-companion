@@ -101,9 +101,10 @@ omarchy-shell pomartel.dot-companion refresh        # read the conversation agai
 
 ## Privacy
 
-Messages and files go through `chatgpt.com`. Adding a file uploads it
-immediately, even if you never send the message. You can attach up to 10
-files of up to 50 MB each. Session renewal goes to `auth.openai.com`.
+Messages and files go through `chatgpt.com`. Adding files queues them for
+upload, up to three at a time, even if you never send the message. Removing
+a waiting file takes it out of the queue. You can attach up to 10 files of
+up to 50 MB each. Session renewal goes to `auth.openai.com`.
 
 The panel shows text first, then downloads up to two pictures at a time.
 ChatGPT attachments load automatically. Avatars and downloads can also

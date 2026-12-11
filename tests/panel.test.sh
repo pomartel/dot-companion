@@ -87,7 +87,13 @@ case ${*: -1} in
     jq -r .content.text <<<"$body" >>"$XDG_RUNTIME_DIR/sent"
     jq -c '.content.attachments // empty' <<<"$body" >>"$XDG_RUNTIME_DIR/attached"
     jq -c '{request_id,id:("sent-"+.request_id)}' <<<"$body" ;;
-  */rooms/"$account"/files) echo '{"file_id":"CalpicoFile_t"}' ;;
+  */rooms/"$account"/files)
+    id=CalpicoFile_t
+    if [[ $* =~ (batch[0-9]+)\.txt ]]; then
+      id=${BASH_REMATCH[1]}
+      wait-release "$id"
+    fi
+    jq -nc --arg id "$id" '{file_id:$id}' ;;
   */rooms/"$account"/messages/*/reactions)
     method=POST
     for arg in "$@"; do if [[ ${previous:-} == --request ]]; then method=$arg; fi; previous=$arg; done
@@ -136,6 +142,7 @@ cat >"$work/bin/xdg-open" <<'STUB'
 echo "opened $1" >>"$XDG_RUNTIME_DIR/events"
 STUB
 echo fixture >"$XDG_RUNTIME_DIR/fixture.txt"
+for i in {1..16}; do echo fixture >"$XDG_RUNTIME_DIR/batch$i.txt"; done
 chmod +x "$work/bin/"*
 mkdir -p "$XDG_CONFIG_HOME/omarchy/defaults"
 echo hex >"$XDG_CONFIG_HOME/omarchy/defaults/dictation"
