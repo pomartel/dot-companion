@@ -6,8 +6,6 @@ Notable changes to Omarchy Dot Companion. The version follows
 
 ## Unreleased
 
-- Web addresses pasted into a message are clickable in the conversation.
-
 ## 1.0.0 — 2026-12-11
 
 First public version.
@@ -15,6 +13,7 @@ First public version.
 - The conversation with your ChatGPT Dot in a panel under the bar: messages
   with images, links, files and reactions, and earlier messages on scroll.
 - Write or dictate a message, and add photos, files or screenshots from **+**.
+- Web addresses pasted into a message are clickable in the conversation.
 - Dictation from anywhere with a recorded Hyprland shortcut, toggled or held.
 - A notification when the Dot replies, in the panel or on the desktop.
 - The Dot's Codex pet, animated in the panel and optionally on the bar.
