@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- The marketplace preview: brave --headless=new --hide-scrollbars --force-device-scale-factor=2 --window-size=1200,800 --screenshot=preview.png screenshots/preview.html -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: JBM; src: local("JetBrainsMono Nerd Font"), url("file:///usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf"); font-weight: 400; }
+  @font-face { font-family: JBM; src: url("file:///usr/share/fonts/TTF/JetBrainsMonoNerdFont-Bold.ttf"); font-weight: 700; }
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 1200px; height: 800px; overflow: hidden; }
+  body {
+    background:
+      radial-gradient(ellipse 620px 520px at 78% 55%, rgba(230,142,13,.10), transparent 70%),
+      #121212;
+    color: #bebebe; font-family: JBM, monospace;
+    display: grid; grid-template-columns: 1fr 520px; align-items: center;
+    padding: 0 64px 0 76px;
+  }
+  .title { font-size: 104px; font-weight: 700; line-height: .98; letter-spacing: -.02em; color: #eaeaea; }
+  .title .dot { color: #e68e0d; }
+  .rule { width: 120px; height: 8px; background: #e68e0d; margin: 38px 0 34px; }
+  .tagline { font-size: 46px; font-weight: 700; line-height: 1.22; color: #bebebe; }
+  .features { margin-top: 44px; font-size: 25px; letter-spacing: .08em; color: #8a8a8d; }
+  .features b { color: #e68e0d; font-weight: 400; margin: 0 .35em; }
+  .shot {
+    justify-self: end; height: 728px; border-radius: 22px; overflow: hidden;
+    border: 2px solid #333; box-shadow: 0 30px 80px rgba(0,0,0,.55);
+  }
+  .shot img { display: block; height: 100%; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="title"><span class="dot">Dot</span><br>Companion</div>
+    <div class="rule"></div>
+    <div class="tagline">Your ChatGPT Dot,<br>on the Omarchy bar.</div>
+    <div class="features">TYPE<b>·</b>DICTATE<b>·</b>GET REPLIES</div>
+  </div>
+  <div class="shot"><img src="panel.png"></div>
+</body>
+</html>

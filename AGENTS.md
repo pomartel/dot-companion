@@ -24,7 +24,9 @@ through the private interface of the web app, with the session Codex keeps.
 Every commit may become a marketplace snapshot, so keep it publishable:
 
 - `manifest.json`, `README.md`, `LICENSE` and `preview.png` stay at the root.
-  Keep `preview.png` in step with `screenshots/panel.png`.
+  `preview.png` is rendered from `screenshots/preview.html` (the command is
+  in its first lines), which frames `screenshots/panel.png`: render it again
+  when either changes.
 - The ID `pomartel.dot-companion` is permanent: never change it.
 - No symlinks in the repository.
 - No download piped to a shell, no unpinned remote code, no `sudo`, `pkexec`,
