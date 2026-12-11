@@ -6,7 +6,12 @@
 // what it bound.
 var DEFAULT = ""
 var DESCRIPTION = "Dictate to the Dot"
+// Held down, the key dictates until it is let go: Omarchy's push-to-talk,
+// one binding for the press and one for the release.
+var RELEASE_DESCRIPTION = "Send the dictation to the Dot"
 var COMMAND = "omarchy-shell pomartel.dot-companion dictate"
+var START = "omarchy-shell pomartel.dot-companion dictateStart"
+var STOP = "omarchy-shell pomartel.dot-companion dictateStop"
 var OWNER_GLOBAL = "__dot_companion_shortcut_owner"
 var MODIFIERS = { SUPER: 64, CTRL: 4, ALT: 8, SHIFT: 1 }
 // Punctuation as typed, by the name Hyprland gives its key.
@@ -55,24 +60,32 @@ function same(binding, shortcut) {
 }
 
 // The binding of something else already on this shortcut.
-function conflict(list, shortcut) {
-  if (!shortcut.text) return null
-  return list.filter(function(b) { return same(b, shortcut) && b.description !== DESCRIPTION })[0] || null
+function ours(binding) {
+  return binding.description === DESCRIPTION || binding.description === RELEASE_DESCRIPTION
 }
 
-// The Lua that takes back what the plugin bound and binds `next`.
-function registerCode(list, previous, next, owner) {
+function conflict(list, shortcut) {
+  if (!shortcut.text) return null
+  return list.filter(function(b) { return same(b, shortcut) && !ours(b) })[0] || null
+}
+
+// The Lua that takes back what the plugin bound and binds `next`, to toggle
+// a dictation or, with `hold`, to dictate while it is held.
+function registerCode(list, previous, next, owner, hold) {
   var code = ""
-  var owned = list.filter(function(b) { return b.description === DESCRIPTION && !b.submap }).map(function(b) {
+  var owned = list.filter(function(b) { return ours(b) && !b.submap }).map(function(b) {
     return ["SUPER", "CTRL", "ALT", "SHIFT"].filter(function(m) { return b.modmask & MODIFIERS[m] }).concat([b.key]).join(" + ")
   })
   owned.concat([previous, next]).filter(Boolean).forEach(function(value, index, values) {
     if (values.indexOf(value) !== index) return
     var shortcut = parse(value)
-    if (shortcut && !conflict(list, shortcut) && list.some(function(b) { return same(b, shortcut) && b.description === DESCRIPTION }))
+    if (shortcut && !conflict(list, shortcut) && list.some(function(b) { return same(b, shortcut) && ours(b) }))
       code += "hl.unbind(" + JSON.stringify(shortcut.text) + "); "
   })
-  if (next) code += "hl.bind(" + JSON.stringify(next) + ", hl.dsp.exec_cmd(" + JSON.stringify(COMMAND) + "), {description=" + JSON.stringify(DESCRIPTION) + "}); "
+  var key = JSON.stringify(next)
+  if (next && hold) code += "o.bind_hold(" + key + ", " + JSON.stringify(DESCRIPTION) + ", " + JSON.stringify(START) + ", "
+    + JSON.stringify(RELEASE_DESCRIPTION) + ", " + JSON.stringify(STOP) + "); "
+  else if (next) code += "hl.bind(" + key + ", hl.dsp.exec_cmd(" + JSON.stringify(COMMAND) + "), {description=" + JSON.stringify(DESCRIPTION) + "}); "
   return code + "_G." + OWNER_GLOBAL + " = " + JSON.stringify(owner)
 }
 

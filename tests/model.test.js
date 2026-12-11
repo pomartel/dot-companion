@@ -133,4 +133,12 @@ assert.strictEqual(Shortcut.registerCode(binds, "SUPER + SHIFT + PERIOD", "ALT +
   + '{description="Dictate to the Dot"}); _G.__dot_companion_shortcut_owner = "o"')
 assert.strictEqual(Shortcut.registerCode(binds, "SUPER + SHIFT + PERIOD", "", "o"),
   'hl.unbind("SUPER + SHIFT + PERIOD"); _G.__dot_companion_shortcut_owner = "o"')
+// Held, the shortcut starts on the press and stops on the release, and the
+// release half is the plugin's own too.
+assert.strictEqual(Shortcut.registerCode(binds, "", "SUPER + D", "o", true),
+  'hl.unbind("SUPER + SHIFT + PERIOD"); o.bind_hold("SUPER + D", "Dictate to the Dot", "omarchy-shell pomartel.dot-companion dictateStart", '
+  + '"Send the dictation to the Dot", "omarchy-shell pomartel.dot-companion dictateStop"); _G.__dot_companion_shortcut_owner = "o"')
+const held = Shortcut.bindings("bind\n\tmodmask: 64\n\tsubmap: \n\tkey: D\n\tdescription: Send the dictation to the Dot\n")
+assert.strictEqual(Shortcut.conflict(held, Shortcut.parse("SUPER + D")), null)
+assert.ok(Shortcut.registerCode(held, "SUPER + D", "SUPER + D", "o", false).startsWith('hl.unbind("SUPER + D"); hl.bind("SUPER + D"'))
 console.log("ok")

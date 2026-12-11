@@ -152,6 +152,7 @@ ColumnLayout {
 
   // The dictation shortcut, offered only when Omarchy has a dictation.
   readonly property var shortcut: root.widget.service ? root.widget.service.shortcut : null
+  readonly property bool held: String(root.widget.setting("dictationShortcutMode", "") || "") === "hold"
   // Saved on Enter or when the field is left, in Hyprland's spelling when it
   // reads as a shortcut; the service binds it.
   function saveShortcut(text) {
@@ -178,6 +179,21 @@ ColumnLayout {
       onEditingFinished: root.saveShortcut(text)
     }
   }
+  RowLayout {
+    Layout.fillWidth: true
+    visible: root.widget.canDictate
+    enabled: shortcutField.text.trim() !== ""
+    opacity: enabled ? 1 : 0.4
+    Name { text: root.strings.t("settingsShortcutMode") }
+    UI.Dropdown {
+      Layout.preferredWidth: root.controlWidth
+      showLabel: false
+      value: root.held ? "hold" : ""
+      options: [{value: "", label: root.strings.t("settingsShortcutToggle")},
+        {value: "hold", label: root.strings.t("settingsShortcutHold")}]
+      onChanged: function(value) { root.widget.save({dictationShortcutMode: value || null}) }
+    }
+  }
   // What the field takes, or why the shortcut is not bound.
   Text {
     Layout.fillWidth: true
@@ -190,7 +206,7 @@ ColumnLayout {
     text: problem === "conflict" ? root.strings.t("settingsShortcutTaken").arg(root.shortcut.takenBy || "?")
       : problem === "invalid" ? root.strings.t("settingsShortcutInvalid")
       : problem !== "" ? root.strings.t("settingsShortcutFailed")
-      : root.strings.t("settingsShortcutHint")
+      : root.strings.t(root.held ? "settingsShortcutHoldHint" : "settingsShortcutHint")
     color: problem !== "" ? Commons.Color.urgent : root.widget.faint
     font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall

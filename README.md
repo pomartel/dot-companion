@@ -59,7 +59,8 @@ the panel open, the text lands in the message box for review; with the panel
 closed, it is sent right away.
 
 Set **Settings → Dictation → Shortcut** (for example `SUPER + PERIOD`) and the
-plugin binds `dictate` to it in Hyprland while it runs. A shortcut already
+plugin binds `dictate` to it in Hyprland while it runs. Under **Mode**,
+**Hold** dictates while the key is held down and sends on release instead. A shortcut already
 taken by another binding is refused, never stolen. Other commands go in
 `~/.config/hypr/bindings.lua`:
 
@@ -82,6 +83,7 @@ Change them from the panel, or in the widget entry of
 | `replyIn` | `"plugin"` | `"plugin"` opens the panel, `"system"` sends a desktop notification |
 | `replyTimeout` | `8` | Seconds before it closes: 1–600 (panel), 8–30 (notification), `0` to keep it open |
 | `dictationShortcut` | None | Modifiers and one key, such as `"SUPER + PERIOD"`, to start and send a dictation |
+| `dictationShortcutMode` | Toggle | `"hold"` dictates while the shortcut is held down |
 | `barIcon` | Cloud | `"pet"` shows the Codex pet on the bar |
 | `language` | Automatic | `"en"`, `"fr"`, `"es"`, `"pt"`, `"de"` or `"it"` (only in `shell.json`) |
 | `panelWidth` | `380` | 360–1000 |

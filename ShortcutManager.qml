@@ -6,13 +6,14 @@ import "ShortcutModel.js" as Model
 
 // Keeps the dictation shortcut bound in Hyprland while the plugin is loaded,
 // from the widget's `dictationShortcut` setting, as OmaCal keeps its quick
-// add. A shortcut already taken by something else is refused, never stolen;
+// add. With `hold`, the key dictates while it is held down. A shortcut already taken by something else is refused, never stolen;
 // an empty setting unbinds it. It is bound again when Hyprland reloads its
 // config, and released when the plugin unloads.
 Item {
   id: root
 
   property string value: Model.DEFAULT
+  property bool hold: false
   readonly property string ownerId: Model.uuid()
   property string registered: ""
   property string candidate: ""
@@ -45,11 +46,12 @@ Item {
     var list = Model.bindings(text)
     var taken = Model.conflict(list, Model.parse(candidate))
     if (taken) { fail("conflict", taken.description || ""); return }
-    registerBinding.command = ["hyprctl", "eval", Model.registerCode(list, registered, candidate, ownerId)]
+    registerBinding.command = ["hyprctl", "eval", Model.registerCode(list, registered, candidate, ownerId, hold)]
     registerBinding.running = true
   }
 
   onValueChanged: if (enabled) applyLater.restart()
+  onHoldChanged: if (enabled) applyLater.restart()
   onEnabledChanged: if (enabled) applyLater.restart()
   Component.onCompleted: if (enabled) applyLater.restart()
   Component.onDestruction: {
