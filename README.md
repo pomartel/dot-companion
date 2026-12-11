@@ -35,7 +35,7 @@ A Codex that keeps its session in the system keyring is not supported.
 ## Use
 
 Click the bar icon to open the conversation; right-click it for the settings. In the message box, `Enter`
-sends, `Shift+Enter` adds a line, `Escape` closes the panel and `Ctrl+.`
+sends, `Shift+Enter` adds a line, `Escape` closes the panel and `Ctrl+,`
 opens the settings.
 
 Scroll up for earlier messages. Click an image or file to open it, and point

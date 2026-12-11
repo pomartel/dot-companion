@@ -1,8 +1,8 @@
 .pragma library
 
-// Ctrl+.: the settings, or back to the conversation.
+// Ctrl+,: the settings, or back to the conversation.
 function isSettings(event) {
-  return event.key === Qt.Key_Period && (event.modifiers & Qt.ControlModifier) !== 0
+  return event.key === Qt.Key_Comma && (event.modifiers & Qt.ControlModifier) !== 0
 }
 
 // Omarchy pastes with Ctrl+Shift+V when the last window was a terminal.

@@ -170,7 +170,7 @@ BarWidget {
     quiet = false
   }
 
-  // Ctrl+. and the menu: the settings, or back to the conversation. The
+  // Ctrl+, and the menu: the settings, or back to the conversation. The
   // keyboard goes with them, to the settings or to the message box.
   function toggleSettings() {
     menuOpen = false
