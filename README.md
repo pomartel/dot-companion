@@ -1,9 +1,15 @@
+
+
+
+
 # Omarchy Dot Companion
 
 Chat with your ChatGPT Dot from the Omarchy bar: read the conversation, type
 or dictate a message, and see the reply.
 
 ![The Dot Companion panel open under the Omarchy bar: the Dot's pet above a conversation, a reply on its way, and the message box](screenshots/panel.png)
+
+https://github.com/user-attachments/assets/457633a9-ec73-4ba7-b476-13c1726a6297
 
 ▶ [Watch the demo](screenshots/demo.mp4) (24 seconds): a question asked out loud, then one typed in the panel.
 
