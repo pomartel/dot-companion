@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/457633a9-ec73-4ba7-b476-13c1726a6297
 
 ## Requirements
 
-- Omarchy.
+- Omarchy, including `cmp` (diffutils) to detect changes to the avatar.
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli), signed in with that
   account (`codex login`). An API key is not enough.
@@ -77,6 +77,12 @@ Change them from the panel, or in the widget entry of
 
 Messages and files go through `chatgpt.com`; a file is uploaded as soon as you
 add it, as on the web. Session renewal goes to `auth.openai.com`.
+
+The panel shows text first, then downloads up to two images at a time.
+Images embedded in Markdown are requested directly from their HTTPS sites
+without the ChatGPT session. Avatars and animations may also come from
+`*.oaiusercontent.com` and `persistent.oaistatic.com`. Temporary download
+addresses stay out of the conversation cache.
 
 Locally, the plugin keeps the last 32 messages, images and downloaded files
 in `~/.cache/pomartel.dot-companion`, and the unsent draft in

@@ -10,6 +10,10 @@ Notable changes to Dot Companion. The version follows
   It highlights the pet and shows a sound wave for dictation.
 - After the Dot's first reply, the plugin checks every five seconds for
   follow-ups, such as an answer that arrives after the Dot restates the question.
+- Messages appear without waiting for pictures, the avatar or its animation.
+  A failed picture no longer holds up the rest.
+- Scrolling back through a long conversation takes less work. Closed panels
+  defer list updates, and reaction choices load when the menu opens.
 
 ## 1.0.0 — 2026-12-11
 

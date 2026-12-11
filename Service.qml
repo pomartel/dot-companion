@@ -38,7 +38,7 @@ Item {
   // The Dot's own name and the file of its avatar, once known.
   property string name: ""
   property string avatar: ""
-  // Counts the avatar's downloads, since its file keeps one path.
+  // Only changed bytes need a new image URL.
   property int avatarVersion: 0
   // The sheet of frames that animates a Dot whose avatar is a Codex pet.
   property string pet: ""
@@ -329,7 +329,7 @@ Item {
     // again by someone opening the panel, and every five minutes it is read.
     var known = room && Date.now() - profileAt < (now ? 30000 : 300000)
     fetch.generation = generation
-    fetch.command = known ? [script, "messages", room, member] : [script, "messages"]
+    fetch.command = known ? [script, "page", room, member] : [script, "page"]
     fetch.running = true
   }
 
@@ -421,7 +421,7 @@ Item {
     if (Date.now() < pausedUntil) return
     if (messages[0].pending) return
     older.generation = generation
-    older.command = [script, "messages", room, member, messages[0].id]
+    older.command = [script, "page", room, member, messages[0].id]
     older.running = true
   }
 
@@ -431,8 +431,19 @@ Item {
     pausedUntil = Date.now() + offlineDelay
   }
 
+  property alias media: mediaQueue
+  MediaQueue { id: mediaQueue; service: root }
+
+  // Only the first line is the conversation. Download jobs stay in memory.
+  function readPage(text) {
+    var end = text.indexOf("\n")
+    var data = Model.parse(end < 0 ? text : text.slice(0, end))
+    if (data) data.media = end < 0 ? [] : text.slice(end + 1).trim().split("\n").filter(Boolean)
+    return data
+  }
+
   function applyOlder(code, text) {
-    var data = code === 0 ? Model.parse(text) : null
+    var data = code === 0 ? readPage(text) : null
     if (code === 3 || code === 4) { apply(code, ""); return }
     if (code === 5) { wentOffline(); return }
     if (!data) { pausedUntil = Date.now() + 60000; return }
@@ -440,11 +451,12 @@ Item {
     var history = pending.length ? messages.filter(function(m) { return !m.pending }) : messages
     var merged = Model.merge(history, data.items, 600)
     reachedStart = merged === history || !merged.length || merged[0].id === messages[0].id
+    mediaQueue.update(data, merged, merged !== history)
     if (merged !== history) messages = merged.concat(pending)
   }
 
   function apply(code, text) {
-    var data = code === 0 ? Model.parse(text) : null
+    var data = code === 0 ? readPage(text) : null
     if (code === 4) { clearConversation(); checkContext(true); return }
     if (code === 5) { wentOffline(); return }
     offline = false
@@ -466,7 +478,6 @@ Item {
     if (data.presence) {
       name = data.name
       avatar = data.avatar
-      avatarVersion++
       pet = data.pet
       paused = data.presence.paused
       seen = data.presence.seen
@@ -511,6 +522,7 @@ Item {
     }
     merged = withReacting(merged)
     var changed = held || merged !== messages
+    mediaQueue.update(data, merged, changed)
     if (changed) messages = pending.length ? merged.concat(pending) : merged
     if (changed || data.presence || !loaded) keep()
     loaded = true
@@ -551,6 +563,7 @@ Item {
     avatar = ""
     pet = ""
     messages = []
+    mediaQueue.clear()
     pending = []
     reacting = ({})
     reactionQueue = []

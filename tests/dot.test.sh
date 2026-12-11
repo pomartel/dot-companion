@@ -136,6 +136,21 @@ for who in first second; do
   if [[ $who == first ]]; then first=$key; else check "distinct users in a workspace" no "$([[ $first == "$key" ]] && echo yes || echo no)"; fi
 done
 signed_in
+run page
+check "a new panel page waits only for room and messages" "0 3" "$rc $(requests)"
+check "the conversation does not carry download addresses" 0 "$(head -n1 <<<"$out" | grep -Ec 'pics.test|estuary')"
+check "missing media queued separately, excluding the untrusted attachment" \
+  'pet:fireball gaze:fireball image:m2~md0 image:att1' "$(tail -n+2 <<<"$out" | cut -f1-2 | tr '\t' ':' | paste -sd' ')"
+run page room1 dot1 m1
+check "an older page does not wait for images" "0 1 2" "$rc $(requests) $(grep -c '^image' <<<"$out")"
+run media room1 image att5 <<<'https://elsewhere.test/b.png'
+check "worker rejects a third-party attachment" "1 0" "$rc $(requests)"
+DOT_COMPANION_ACCOUNT=different run media room1 image att1 <<<'https://chatgpt.com/backend-api/estuary/x'
+check "worker refuses a changed account" "4 0" "$rc $(requests)"
+run media room1 avatar avatar <<<'https://files.oaiusercontent.com/avatar'
+check "first avatar" "0 changed" "$rc $out"
+run media room1 avatar avatar <<<'https://files.oaiusercontent.com/avatar?signature=new'
+check "identical avatar, new URL" "0 " "$rc $out"
 run messages
 check "messages" 0 "$rc"
 check "raw page bounds include filtered messages" '{"oldest":"2026-01-01T00:00:01Z","full":false,"deleted":["m3"]}' "$(jq -c .window <<<"$out")"
@@ -276,6 +291,11 @@ check "renewed session is written back" '{"auth_mode":"chatgpt","access_token":"
 check "renewed session is kept private" 600 "$(stat -c %a "$CODEX_HOME/auth.json")"
 check "the request goes again with it" "t t2" "$(grep '/messages?' "$LOG" | cut -d' ' -f2 | paste -sd' ')"
 
+signed_in
+printf '401\n200\n' >"$STATUS"
+run page
+check "the entire page reuses the renewed session" "0 5 t t2 t2 t2" \
+  "$rc $(requests) $(grep '/backend-api/' "$LOG" | cut -d' ' -f2 | paste -sd' ')"
 signed_in
 printf '401\n200\n' >"$STATUS"
 run send --room room1 hello

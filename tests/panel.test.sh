@@ -33,6 +33,17 @@ set -eu
 account=$(sed -n 's/^ChatGPT-Account-Id: //p')
 printf '%s\n' "${*: -1}" >>"$XDG_RUNTIME_DIR/requests"
 case ${*: -1} in
+  */backend-api/test-picture/*)
+    [[ ${*: -1} == */late ]] || exit 22
+    # This picture cannot finish before the test sees the text.
+    for _ in {1..100}; do
+      [[ ! -e $XDG_RUNTIME_DIR/release-picture ]] || break
+      sleep 0.05
+    done
+    [[ -e $XDG_RUNTIME_DIR/release-picture ]] || exit 22
+    while [[ $1 != --output ]]; do shift; done
+    cp "$TEST_PICTURE" "$2"
+    exit 0 ;;
   */tbo/primary)
     jq -nc --arg a "$account" '{selection:{available:true,messaging_room_id:$a,aeon_id:"aeon"},profile:{display_name:$a}}' ;;
   */messaging/rooms/"$account")
@@ -41,6 +52,14 @@ case ${*: -1} in
     if [[ ${*: -1} == *before=* ]]; then sleep 1.5; fi
     stage=0
     if [[ -s $XDG_RUNTIME_DIR/reply-stage ]]; then stage=$(<"$XDG_RUNTIME_DIR/reply-stage"); fi
+    if [[ $stage == 3 ]]; then
+      jq -nc '{items:[{id:"photos", account_user_id:"dot",created_at:"2026-01-01T00:00:03Z",
+        content:{text:"Pictures follow",attachments:[("a","b","c","d","late") as $id |
+          {type:"file",attachment_id:$id,file:{name:$id,mime_type:"image/png",
+            download_url:("https://chatgpt.com/backend-api/test-picture/" + $id)}}]}}]}'
+      printf '\n200'
+      exit 0
+    fi
     jq -nc --arg a "$account" --argjson stage "$stage" '
       def reply($id; $at; $text): {id:$id, account_user_id:"dot", created_at:$at, content:{text:$text}};
       {items: ([{id:$a, account_user_id:"me",created_at:"2026-01-01T00:00:00Z",content:{text:"same"}}] +
@@ -76,7 +95,7 @@ STUB
 mkdir -p "$XDG_CONFIG_HOME/omarchy/defaults"
 echo hex >"$XDG_CONFIG_HOME/omarchy/defaults/dictation"
 chmod +x "$work/bin/curl" "$work/bin/notify-send" "$work/bin/omarchy-dictation"
-export PATH="$work/bin:$PATH"
+export PATH="$work/bin:$PATH" TEST_PICTURE="$repo/reactions/check.png"
 printf '%s\n' 'output * mode 1200x800' >"$work/sway.conf"
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
 compositor=$!

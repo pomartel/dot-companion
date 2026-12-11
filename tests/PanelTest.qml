@@ -19,6 +19,7 @@ ShellRoot {
   FileView { id: attached; path: Quickshell.env("XDG_RUNTIME_DIR") + "/attached"; blockAllReads: true; printErrors: false }
   FileView { id: quiet; path: Quickshell.env("XDG_RUNTIME_DIR") + "/quiet.json"; blockWrites: true; printErrors: false }
   FileView { id: notifications; path: Quickshell.env("XDG_RUNTIME_DIR") + "/notifications"; blockAllReads: true; printErrors: false }
+  FileView { id: releasePicture; path: Quickshell.env("XDG_RUNTIME_DIR") + "/release-picture"; blockWrites: true; printErrors: false }
   FileView { id: replyStage; path: Quickshell.env("XDG_RUNTIME_DIR") + "/reply-stage"; atomicWrites: true; blockWrites: true }
 
   PanelWindow {
@@ -68,6 +69,11 @@ ShellRoot {
     else index = conv.indexAt(conv.width / 2, conv.contentY + y)
     var item = index >= 0 ? conv.itemAtIndex(index) : null
     return {mid: index >= 0 ? conv.model.get(index).mid : "", offset: item ? item.y - conv.contentY : NaN}
+  }
+  function countChoices(item) {
+    var count = "source" in item && String(item.source).includes("/reactions/color") ? 1 : 0
+    for (var child of item.children) count += countChoices(child)
+    return count
   }
   function rsig(id) {
     var message = service.messages.filter(function(m) { return m.id === id })[0]
@@ -443,6 +449,11 @@ ShellRoot {
           conv.messages = history(10, 40)
           break
         case 21:
+          var row = conv.itemAtIndex(conv.count - 1)
+          check(row && countChoices(row) === 0, "Closed picker built reaction choices")
+          row.picking = true
+          check(countChoices(row) === 6, "Open picker missing reaction choices")
+          row.picking = false
           // Scrolled to its top, where older messages are asked for.
           conv.atEnd = false
           conv.contentY = conv.originY - conv.topMargin
@@ -453,6 +464,12 @@ ShellRoot {
           var after = shownAt(-1, anchor.mid)
           check(conv.count === 40 && !conv.atEnd && Math.abs(after.offset - anchor.offset) < 1,
             "Older messages moved the list: " + JSON.stringify(anchor) + " then " + JSON.stringify(after))
+          conv.active = false
+          conv.messages = history(0, 41)
+          check(conv.count === 40, "Hidden list updated rows")
+          conv.active = true
+          check(conv.count === 41 && !conv.atEnd && Math.abs(shownAt(-1, anchor.mid).offset - anchor.offset) < 1,
+            "Reopening did not catch up at the scroll anchor")
           // A new conversation drops the reactions still waiting.
           service.react("answer", "✅")
           service.react("phone", "✅")
@@ -526,6 +543,44 @@ ShellRoot {
           })
           check(notices.length === 2 && notices[0].endsWith(" Rephrased question.") && notices[1].endsWith(" Final answer."),
             "The two replies did not produce one notification each, in order")
+          replyStage.setText("3")
+          widget.open()
+          break
+        case 29:
+          if (service.lastId !== "photos") return
+          if (said(requests, "https://chatgpt.com/backend-api/test-picture/late") === 0) return
+          check(service.messages[0].text === "Pictures follow" && service.media.pending("late"),
+            "Reading text waited for the picture")
+          cache.reload()
+          check(!cache.text().includes("test-picture/"), "Temporary addresses in the disk cache")
+          // Refresh while the fifth file is still loading. Failed downloads
+          // should be on hold and in-flight work should not be duplicated.
+          test.requestLog = requests.text()
+          service.refresh(true)
+          break
+        case 30:
+          requests.reload()
+          if (requests.text() === requestLog) return
+          releasePicture.setText("yes")
+          break
+        case 31:
+          var photo = find(field.parent.parent.parent, function(x) { return "source" in x && String(x.source).endsWith("/files/late") })
+          if (!photo || photo.status !== Image.Ready) return
+          for (var id of ["a", "b", "c", "d", "late"])
+            check(said(requests, "https://chatgpt.com/backend-api/test-picture/" + id) === 1, "Repeated image request for " + id)
+          check(service.media.pending("a") && !service.media.pending("late"), "One failure blocked a later picture")
+          // Advance just one retry without waiting half a minute.
+          var failed = service.media.jobs.get("image:a")
+          check(failed.delay === 30000, "First retry did not back off")
+          failed.due = 0
+          service.media.pump()
+          break
+        case 32:
+          var retried = service.media.jobs.get("image:a")
+          if (retried.busy) return
+          check(retried.delay === 60000 && said(requests, "https://chatgpt.com/backend-api/test-picture/a") === 2,
+            "Retry did not run independently of a page refresh")
+          widget.close()
           replyStage.setText("0")
           console.log("PANEL TEST PASSED")
           Qt.quit()

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Widgets
@@ -15,12 +17,16 @@ ListView {
   id: root
 
   property var messages: []
+  // Keep the scroll anchor while closed. Catch up once on opening, but
+  // always discard the old rows immediately when the account goes away.
+  property bool active: true
+  property bool dirty: false
   property var service: null
   // The widget's strings, in the language it is set up with.
   property var strings: null
   // The bubble whose text is selected: the message box keeps the keyboard,
   // and copies it from there.
-  property Item selecting: null
+  property TextEdit selecting: null
   function copySelection() {
     if (!selecting || selecting.selectedText === "") return false
     selecting.copy()
@@ -145,15 +151,22 @@ ListView {
       if (item) held = {mid: rows.get(top).mid, offset: item.y - contentY}
     }
     for (i = 0; i < messages.length; i++) {
-      index[messages[i].id] = true
+      index[messages[i].id] = false
       if (messages[i].files && messages[i].files.length) attached[messages[i].id] = messages[i].files
     }
     files = attached
-    for (i = rows.count - 1; i >= 0; i--) if (!index[rows.get(i).mid]) rows.remove(i)
+    // A page prepended to the list consists mostly of new IDs. Mark the
+    // survivors here so each new row can skip the search for a move.
+    for (i = rows.count - 1; i >= 0; i--) {
+      const mid = rows.get(i).mid
+      if (mid in index) index[mid] = true
+      else rows.remove(i)
+    }
     rendering = Object.create(null)
     for (i = 0; i < messages.length; i++) {
       var next = row(messages[i], i > 0 ? messages[i - 1] : null)
       if (i >= rows.count || rows.get(i).mid !== next.mid) {
+        if (!index[next.mid]) { rows.insert(i, next); continue }
         var existing = i + 1
         while (existing < rows.count && rows.get(existing).mid !== next.mid) existing++
         if (existing >= rows.count) { rows.insert(i, next); continue }
@@ -197,7 +210,11 @@ ListView {
     if (!atEnd && contentY - originY < Style.space(80) && contentHeight > height && service) service.loadOlder()
   }
 
-  onMessagesChanged: sync()
+  onMessagesChanged: {
+    dirty = !active && messages.length > 0
+    if (!dirty) sync()
+  }
+  onActiveChanged: if (active && dirty) { dirty = false; sync() }
   onThinkingChanged: if (atEnd) Qt.callLater(settle)
   onMovementEnded: moved()
   onContentYChanged: if (moving) moved()
@@ -324,7 +341,9 @@ ListView {
   // The conversation as chatgpt.com draws it: the user's messages in the
   // accent color on the right, the Dot's in grey on the left, and the time
   // centered above the first message after a pause.
-  delegate: Column {
+  delegate: MessageRow {}
+
+  component MessageRow: Column {
     id: entry
     required property string mid
     required property bool dot
@@ -387,7 +406,14 @@ ListView {
         required property var modelData
         required property int index
         readonly property bool isFile: modelData.kind === "file"
+        readonly property bool waiting: modelData.kind === "image" && root.service !== null
+          && root.service.media.pending(modelData.id)
+        readonly property bool inView: waiting && root.active && entry.y + y + height > root.contentY + root.topInset
+          && entry.y + y < root.contentY + root.height - root.bottomInset
+        onInViewChanged: if (waiting) root.service.media.showing(piece, inView)
+        Component.onDestruction: if (inView && root.service) root.service.media.showing(piece, false)
         readonly property bool pictured: modelData.kind === "image" && picture.status !== Image.Error
+          && !(waiting && root.service.media.failed(modelData.id))
         // An image the Dot wrote in its text, rather than a file sent.
         readonly property bool written: /~md\d+$/.test(String(modelData.id))
         // Its own size, from ChatGPT or once read; nothing yet before.
@@ -416,7 +442,7 @@ ListView {
             anchors.fill: parent
             // A message on its way shows its images from wherever they were
             // added, whatever their names hold.
-            source: piece.modelData.kind === "image"
+            source: piece.modelData.kind === "image" && !piece.waiting
               ? "file://" + String(piece.modelData.path).split("/").map(encodeURIComponent).join("/") : ""
             // Large ones are read smaller; their size is still known well
             // enough to fit them, as they show at most 200 high.
@@ -523,7 +549,7 @@ ListView {
 
         MouseArea {
           id: pieceArea
-          readonly property bool opens: piece.pictured || piece.modelData.kind === "link"
+          readonly property bool opens: (piece.pictured && !piece.waiting) || piece.modelData.kind === "link"
             || (piece.isFile && !!piece.modelData.file)
           anchors.fill: parent
           enabled: opens
@@ -593,7 +619,7 @@ ListView {
         }
       }
 
-      Reactions { message: entry; active: true }
+      Reactions { message: entry; active: entry.html !== "" }
     }
   }
 
@@ -613,7 +639,7 @@ ListView {
   // pointer; a click on a badge opens them too.
   component Reactions: Item {
     id: reactions
-    required property Item message
+    required property MessageRow message
     property bool active: true
     readonly property bool dotSide: message.dot
     // What the six open from, the button or a badge, in this item's
@@ -708,6 +734,7 @@ ListView {
     // no room.
     Rectangle {
       id: picker
+      readonly property bool open: reactions.active && reactions.message.picking
       // Read again on opening and on scrolling: where the button is in the
       // list, against the bottom of what shows above the message box.
       readonly property real gap: Style.space(10)
@@ -715,15 +742,16 @@ ListView {
       // Where the message sits in the list, read again on opening and while
       // the list scrolls.
       readonly property point at: {
+        if (!open) return Qt.point(0, 0)
         root.contentY
-        return reactions.message.picking ? reactions.mapToItem(root, 0, 0) : Qt.point(0, 0)
+        return reactions.mapToItem(root, 0, 0)
       }
       readonly property bool over: at.y + reactions.from.y + reactions.from.height + gap + height > root.height - root.bottomInset
       // The pill's left edge in the message's coordinates.
       readonly property real towardMessage: reactions.dotSide ? reactions.from.x + reactions.from.width + reach - width : reactions.from.x - reach
       readonly property real awayFromMessage: reactions.dotSide ? reactions.from.x - reach : reactions.from.x + reactions.from.width + reach - width
       readonly property bool fits: at.x + towardMessage >= 0 && at.x + towardMessage + width <= root.width
-      visible: reactions.message.picking
+      visible: open
       x: Math.max(-at.x, Math.min(fits ? towardMessage : awayFromMessage, root.width - at.x - width))
       y: over ? reactions.from.y - height - gap : reactions.from.y + reactions.from.height + gap
       width: choices.width + Style.space(6) * 2
@@ -737,7 +765,7 @@ ListView {
         id: choices
         anchors.centerIn: parent
         Repeater {
-          model: Model.REACTIONS
+          model: picker.open ? Model.REACTIONS : []
           Rectangle {
             id: choice
             required property string modelData

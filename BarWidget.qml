@@ -581,6 +581,7 @@ BarWidget {
           // The room panelHeight leaves once the rest of the panel is in.
           maxHeight: Math.max(Style.space(80) + topInset, panel.heightCap - panel.verticalContentInset + panel.topTrim
             - (note.visible ? note.height + column.spacing : 0))
+          active: root.panelOpen
           messages: root.messages
           // Opened by a reply, the panel fits it, until it is clicked.
           replyOnly: root.quiet

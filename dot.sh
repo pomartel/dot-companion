@@ -24,6 +24,11 @@
 #   dot.sh context                  print the signed-in account, hashed, and
 #                                   where Codex keeps its session, as JSON,
 #                                   without a request
+#   dot.sh page [ROOM MEMBER [BEFORE]]
+#                                   like messages, but the first line is
+#                                   ready without downloading media. The
+#                                   remaining lines are private worker input.
+#   dot.sh media ROOM KIND ID       fetch one image (address on stdin)
 #   dot.sh gaze PET                 look for the sheet that lets PET follow
 #                                   the pointer, in the background
 # Exits with 3 when Codex is not signed in to ChatGPT.
@@ -112,7 +117,9 @@ unreached() {
   esac
 }
 
-# Prints the reply to a request; `request_body`, when set, is posted with it,
+# Store the reply in `response`. Run in the caller's shell so that
+# consuming the first snapshot and renewing a session survive this call.
+# `request_body`, when set, is posted with the request,
 # and `request_form`, when set, as a form, a file's upload.
 # Returns 3 when Codex holds no ChatGPT session or ChatGPT refuses the one it
 # holds and a renewed one too, 5 without a network, 1 for any other failure.
@@ -122,22 +129,23 @@ request_time=15
 # Set once the session is read up front: the first request goes out with it,
 # without reading the file again.
 session_read=''
+response=''
 request() {
-  local reply try time=$request_time
+  local raw try time=$request_time
   local -a body=()
   if [[ -n $request_body ]]; then body=(--header 'Content-Type: application/json' --data-binary @/dev/fd/3); fi
   if ((${#request_form[@]})); then body=("${request_form[@]}"); time=300; fi
   for try in 1 2; do
     if [[ -n $session_read ]]; then session_read=''; else read_session || return $?; fi
     # Standard input carries the session, another descriptor the message.
-    reply=$(curl -q --silent --proto '=https' --max-redirs 0 --max-time "$time" --max-filesize 4194304 --header @- \
+    raw=$(curl -q --silent --proto '=https' --max-redirs 0 --max-time "$time" --max-filesize 4194304 --header @- \
       --write-out '\n%{http_code}' "${body[@]}" "$@" <<<"$headers" 3<<<"$request_body") || {
       local code=$?
       if unreached "$code"; then return 5; fi
       return 1
     }
-    case ${reply##*$'\n'} in
-      2??) printf '%s\n' "${reply%$'\n'*}"; return 0 ;;
+    case ${raw##*$'\n'} in
+      2??) response=${raw%$'\n'*}; return 0 ;;
       401)
         ((try == 1)) || return 3
         renew "$headers" || { local renewal=$?; ((renewal == 5)) && return 5; return 3; } ;;
@@ -170,11 +178,11 @@ id_pattern='^[a-zA-Z0-9_~-]+$'
 # and from the Dot's profile, read at once: dot_name, avatar_url, pet_id and
 # presence (whether it is paused and when it last checked in, as JSON).
 find_room() {
-  local primary identity details dot profile
-  primary=$(request "$api/tbo/primary") ||
+  local identity dot profile
+  request "$api/tbo/primary" ||
     stop $? 'The ChatGPT account of Codex could not be reached.'
   identity=$(jq -er '.selection | select(.available == true) |
-    [.messaging_room_id, .aeon_id] | select(all(.[]; type == "string" and length > 0)) | @tsv' <<<"$primary") ||
+    [.messaging_room_id, .aeon_id] | select(all(.[]; type == "string" and length > 0)) | @tsv' <<<"$response") ||
     fail 'This account has no primary Dot available.'
   IFS=$'\t' read -r room dot <<<"$identity"
   # One line each, what would break a line made a space.
@@ -182,76 +190,88 @@ find_room() {
     .profile | (.display_name // "" | line), (.avatar_url // "" | line),
     (if .avatar_type == "codex-pet" then (.avatar_manifest.pet_id? // "" | line) else "" end),
     ({paused: (.is_paused == true or .is_admin_paused == true), seen: (.last_check_in_at // "" | tostring | .[:40])} | tojson)' \
-    <<<"$primary" 2>/dev/null) || profile=''
+    <<<"$response" 2>/dev/null) || profile=''
   dot_name='' avatar_url='' pet_id='' presence=''
   { IFS= read -r dot_name; IFS= read -r avatar_url; IFS= read -r pet_id; IFS= read -r presence; } <<<"$profile" || true
   [[ $presence == '{'*'}' ]] || presence='{"paused":false,"seen":""}'
   [[ $room =~ $id_pattern ]] || fail 'Unexpected conversation identifier.'
-  details=$(request "$api/messaging/rooms/$room") || stop $? 'The conversation with the Dot could not be verified.'
+  request "$api/messaging/rooms/$room" || stop $? 'The conversation with the Dot could not be verified.'
   dot_member=$(jq -er --arg room "$room" --arg dot "$dot" '
     select(.type == "DM" and .app_source == "chatgpt:messaging" and .id == $room and .aeon_id == $dot) |
     first(.members[]? | select(.aeon_id == $dot and (.account_user_id // "") != "") | .account_user_id)
-  ' <<<"$details") || fail 'The conversation does not belong to the primary Dot.'
+  ' <<<"$response") || fail 'The conversation does not belong to the primary Dot.'
 }
 
-# Prints the path of the Dot's avatar, downloaded again since its address is
-# temporary; prints nothing when there is none. The address comes from the
-# network: only an image from OpenAI's file host is kept, and the ChatGPT
-# session is never sent to that host.
+# An avatar's address can change while the image stays the same.
+avatar_allowed() {
+  [[ ${#avatar_url} -le 16384 && $avatar_url =~ ^https://[a-z0-9.-]+\.oaiusercontent\.com/[^[:space:]]*$ ]]
+}
+
 fetch_avatar() {
-  local url=$avatar_url dir file
-  [[ $url =~ ^https://[a-z0-9.-]+\.oaiusercontent\.com/[^[:space:]]*$ ]] || return 0
-  dir=$cache/rooms/$room
-  file=$dir/avatar
-  mkdir -p "$dir" || return 0
+  local dir=$cache/rooms/$room
+  avatar_allowed || return 1
+  mkdir -p "$dir" || return 1
   if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 10 --max-filesize 2097152 \
-      --output "$file.$$" -- "$url" </dev/null 2>/dev/null &&
-    [[ $(file --brief --mime-type "$file.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
+      --output "$dir/avatar.$$" -- "$avatar_url" </dev/null 2>/dev/null &&
+    [[ $(file --brief --mime-type "$dir/avatar.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
+    if cmp -s -- "$dir/avatar.$$" "$dir/avatar"; then
+      rm -f -- "$dir/avatar.$$"
+    else
+      mv -f -- "$dir/avatar.$$" "$dir/avatar" || return 1
+      echo changed
+    fi
+    return 0
+  fi
+  rm -f -- "$dir/avatar.$$"
+  return 1
+}
+
+# The public, nine-row sheet. The eleven-row one is preferred once found.
+fetch_pet() {
+  local file=$cache/pet-$1.webp
+  [[ -f $file ]] && return 0
+  mkdir -p "$cache" || return 1
+  if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 8388608 \
+      --output "$file.$$" -- "https://persistent.oaistatic.com/codex/pets/v1/$1-spritesheet-v4.webp" </dev/null 2>/dev/null &&
+      [[ $(file --brief --mime-type "$file.$$") == image/webp ]]; then
     mv -f -- "$file.$$" "$file"
   else
     rm -f -- "$file.$$"
+    return 1
   fi
-  if [[ -f $file ]]; then printf '%s\n' "$file"; fi
 }
 
-# Prints the path of the sheet of frames that animates the Dot, when its
-# avatar is one of Codex's pets; prints nothing otherwise. OpenAI publishes the
-# sheets for anyone: the session is not sent along. The sheet chatgpt.com
-# draws, with two more rows where the pet looks around, is preferred once
-# found: it is looked for in the background, once a week.
-fetch_pet() {
-  local pet=$pet_id file gaze checked due=''
-  [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 0
-  file=$cache/pet-$pet.webp
-  gaze=$cache/pet-$pet.gaze.webp
-  checked=$cache/pet-$pet.gaze.checked
+# A page for the panel reports only what is on disk. The standalone
+# messages command still returns a single JSON document with local media.
+profile_media() {
+  local file gaze checked
+  if avatar_allowed; then
+    if [[ $mode == page ]]; then jobs+=($'avatar\tavatar\t'"$avatar_url")
+    else fetch_avatar >/dev/null || true; fi
+    if [[ -f $cache/rooms/$room/avatar ]]; then avatar=$cache/rooms/$room/avatar; fi
+  fi
+  [[ $pet_id =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 0
+  file=$cache/pet-$pet_id.webp
+  gaze=$cache/pet-$pet_id.gaze.webp
+  checked=$cache/pet-$pet_id.gaze.checked
   mkdir -p "$cache" || return 0
-  if [[ -z $(find "$checked" -mmin -10080 2>/dev/null) ]] && touch -- "$checked"; then due=1; fi
-  if [[ -f $gaze ]]; then
-    if [[ -n $due ]]; then setsid -f "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true; fi
-    printf '%s\n' "$gaze"
-    return 0
+  if [[ ! -f $file && ! -f $gaze ]]; then
+    if [[ $mode == page ]]; then jobs+=($'pet\t'"$pet_id")
+    else fetch_pet "$pet_id" || true; fi
   fi
-  if [[ ! -f $file ]]; then
-    if curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 8388608 \
-        --output "$file.$$" -- "https://persistent.oaistatic.com/codex/pets/v1/$pet-spritesheet-v4.webp" </dev/null 2>/dev/null &&
-      [[ $(file --brief --mime-type "$file.$$") == image/webp ]]; then
-      mv -f -- "$file.$$" "$file"
-    else
-      rm -f -- "$file.$$"
+  if [[ -z $(find "$checked" -mmin -10080 2>/dev/null) ]]; then
+    if [[ $mode == page ]]; then
+      jobs+=($'gaze\t'"$pet_id")
+    elif touch -- "$checked"; then
+      if [[ -f $file || -f $gaze ]]; then
+        setsid -f "$0" gaze "$pet_id" </dev/null >/dev/null 2>&1 || true
+      else
+        "$0" gaze "$pet_id" </dev/null >/dev/null 2>&1 || true
+      fi
     fi
   fi
-  if [[ -n $due ]]; then
-    if [[ -f $file ]]; then
-      setsid -f "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true
-    else
-      # A pet Codex has no sheet for, the owl among them, is looked for at
-      # once: without it, it would not move until the next read.
-      "$0" gaze "$pet" </dev/null >/dev/null 2>&1 || true
-      if [[ -f $gaze ]]; then printf '%s\n' "$gaze"; return 0; fi
-    fi
-  fi
-  if [[ -f $file ]]; then printf '%s\n' "$file"; fi
+  if [[ -f $gaze ]]; then pet=$gaze
+  elif [[ -f $file ]]; then pet=$file; fi
 }
 
 # Prints the size of a WebP image as "width height", or nothing.
@@ -283,7 +303,14 @@ find_gaze() {
   local -a scripts=()
   [[ $pet =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || return 1
   mkdir -p "$cache" || return 1
-  get() { curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 16777216 "$@" </dev/null 2>/dev/null; }
+  # One budget for the page, its scripts and the sheet together.
+  local deadline=$((SECONDS + 30))
+  get() {
+    local left=$((deadline - SECONDS))
+    ((left > 0)) || return 1
+    curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time "$((left < 20 ? left : 20))" \
+      --max-filesize 16777216 "$@" </dev/null 2>/dev/null
+  }
   page=$(get -- "$site/") || return 1
   mapfile -t scripts < <(grep -oE '/cdn/assets/[A-Za-z0-9_./-]{1,200}\.js' <<<"$page" | awk '!seen[$0]++' | head -n 60)
   # The script that held the sheets last time is read first.
@@ -292,6 +319,7 @@ find_gaze() {
     if printf '%s\n' "${scripts[@]}" | grep -qxF -- "$script"; then scripts=("$script" "${scripts[@]}"); fi
   fi
   for script in "${scripts[@]}"; do
+    ((SECONDS < deadline)) || return 1
     [[ $script =~ ^/cdn/assets/[A-Za-z0-9_./-]+\.js$ && $script != *..* ]] || continue
     asset=$(get -- "$site$script" | grep -oE "assets/$pet-spritesheet-v[0-9]{1,4}\.[0-9a-f]{6,40}\.webp" | head -n 1) || true
     [[ -n $asset ]] || continue
@@ -311,32 +339,48 @@ find_gaze() {
   fi
 }
 
-# Downloads the images listed in `images`, one "ID<tab>address" a line, not
-# downloaded yet, a few at a time: the
-# next read gets the rest. Sent ones come from ChatGPT with the session, those
-# written in the text from their site without it. They are kept only when they
-# are images, and leave after two months.
-fetch_images() {
-  local dir=$cache/rooms/$room/files id url count=0 got
+# Only Markdown images may come from other sites, without the session.
+image_allowed() {
+  [[ ${#1} -le 256 && $1 =~ $id_pattern && ${#2} -le 16384 && $2 =~ ^https://[^[:space:]]+$ &&
+    ( $2 =~ ^https://chatgpt\.com/backend-api/ || $1 =~ ~md[0-3]$ ) ]]
+}
+
+fetch_image() {
+  local dir=$cache/rooms/$room/files id=$1 url=$2
+  local -a options
+  image_allowed "$id" "$url" || return 1
+  [[ -f $dir/$id ]] && return 0
+  mkdir -p "$dir" || return 1
+  if [[ $url =~ ^https://chatgpt\.com/backend-api/ ]]; then
+    options=(--header @- --max-redirs 0)
+  else
+    options=(--proto-redir '=https' --location --max-redirs 3)
+    local headers=''
+  fi
+  if curl -q --silent --fail --proto '=https' "${options[@]}" --max-time 15 --max-filesize 8388608 \
+      --output "$dir/$id.$$" -- "$url" 2>/dev/null <<<"$headers" &&
+      [[ $(file --brief --mime-type "$dir/$id.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
+    mv -f -- "$dir/$id.$$" "$dir/$id"
+  else
+    rm -f -- "$dir/$id.$$"
+    return 1
+  fi
+}
+
+# Skip cache hits before any worker starts. A late file has its own job,
+# even for an older page that is only ever read once.
+page_images() {
+  local dir=$cache/rooms/$room/files id url count=0
   while IFS=$'\t' read -r id url; do
-    [[ $id =~ $id_pattern && $url =~ ^https://[^[:space:]]+$ ]] || continue
-    # Only an image written in the text is asked of another site.
-    [[ $url =~ ^https://chatgpt\.com/backend-api/ || $id =~ ~md[0-3]$ ]] || continue
+    image_allowed "$id" "$url" || continue
     [[ ! -f $dir/$id ]] || continue
-    ((++count <= 4)) || break
-    mkdir -p "$dir" || return 0
-    if [[ $url =~ ^https://chatgpt\.com/backend-api/ ]]; then
+    ((++count))
+    if [[ $mode == page ]]; then
+      jobs+=($'image\t'"$id"$'\t'"$url")
+    else
+      ((count <= 4)) || break
       read_session || return 0
-      curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 15 --max-filesize 8388608 \
-        --header @- --output "$dir/$id.$$" -- "$url" 2>/dev/null <<<"$headers" && got=1 || got=0
-    else
-      curl -q --silent --fail --proto '=https' --proto-redir '=https' --location --max-redirs 3 --max-time 15 \
-        --max-filesize 8388608 --output "$dir/$id.$$" -- "$url" </dev/null 2>/dev/null && got=1 || got=0
-    fi
-    if ((got)) && [[ $(file --brief --mime-type "$dir/$id.$$") =~ ^image/(png|jpeg|webp|gif)$ ]]; then
-      mv -f -- "$dir/$id.$$" "$dir/$id"
-    else
-      rm -f -- "$dir/$id.$$"
+      fetch_image "$id" "$url" || true
     fi
   done <<<"$images"
   if ((count > 0)); then find "$dir" -maxdepth 1 -type f -mtime +60 -delete 2>/dev/null || true; fi
@@ -372,8 +416,27 @@ case ${1:-} in
     find_room
     printf '%s\n' 'Connection to the Dot verified.'
     ;;
-  messages)
+  media)
     need_session
+    room=${2:-} kind=${3:-} id=${4:-}
+    [[ $room =~ $id_pattern && $id =~ $id_pattern ]] || exit 1
+    case $kind in
+      image) IFS= read -r url && fetch_image "$id" "$url" || exit 1 ;;
+      avatar) IFS= read -r avatar_url && fetch_avatar || exit 1 ;;
+      pet|gaze)
+        [[ $id =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || exit 1
+        if [[ $kind == pet ]]; then fetch_pet "$id"
+        else
+          touch -- "$cache/pet-$id.gaze.checked"
+          exec "$0" gaze "$id"
+        fi ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  messages|page)
+    need_session
+    mode=$1
+    jobs=()
     # The plugin passes back the room it was given, to poll with one request.
     name='' avatar='' pet='' presence=null
     if [[ ${2:-} =~ $id_pattern && ${3:-} =~ $id_pattern ]]; then
@@ -381,12 +444,11 @@ case ${1:-} in
     else
       find_room
       name=$dot_name
-      avatar=$(fetch_avatar)
-      pet=$(fetch_pet)
+      profile_media
     fi
     before=''
     if [[ ${4:-} =~ $id_pattern ]]; then before="&before=$4"; fi
-    page=$(request "$api/messaging/rooms/$room/messages?limit=32$before") ||
+    request "$api/messaging/rooms/$room/messages?limit=32$before" ||
       stop $? 'The conversation with the Dot could not be read.'
     # Each message with what came with it: images, files, links and calls,
     # read in one pass that also prints, after the plugin's line, the images
@@ -424,16 +486,17 @@ case ${1:-} in
             {kind: "call", id: .attachment_id, name: "", seconds: ((.duration_ms // 0) / 1000 | floor)}
           else empty end]) | .[:6]} |
       select((.text | test("\\S")) or (.files | length > 0))] |
-      # The plugin gets where an image was put, never where it came from.
+      # Keep temporary download addresses out of the conversation JSON.
       ({window: $window, room: $room, member: $dot, name: $name,
         avatar: $avatar, pet: $pet, presence: $presence, items: map(
         .files |= map(if .kind == "image" then del(.url) + {path: "\($files)/\(.id)"}
           elif .kind == "file" then del(.url) else . end))} | tojson),
-      (.[].files[] | select(.kind == "image") | [.id, .url] | @tsv)' <<<"$page") || fail 'Unexpected reply from the Dot.'
+      (.[].files[] | select(.kind == "image") | [.id, .url] | @tsv)' <<<"$response") || fail 'Unexpected reply from the Dot.'
     images=''
     if [[ $reply == *$'\n'* ]]; then images=${reply#*$'\n'}; fi
-    fetch_images
+    page_images
     printf '%s\n' "${reply%%$'\n'*}"
+    if ((${#jobs[@]})); then printf '%s\n' "${jobs[@]}"; fi
     ;;
   upload)
     need_session
@@ -457,10 +520,10 @@ case ${1:-} in
     quoted=${path//\\/\\\\}
     quoted=${quoted//\"/\\\"}
     request_form=(--form "file=@\"$quoted\";filename=\"$name\";type=$mime")
-    reply=$(request "$api/messaging/rooms/$room/files") || stop $? 'The file could not be sent.'
+    request "$api/messaging/rooms/$room/files" || stop $? 'The file could not be sent.'
     request_form=()
     jq -ce --arg room "$room" --arg pattern "$id_pattern" '
-      (.file_id // .id) | strings | select(test($pattern)) | {id: ., room: $room}' <<<"$reply" ||
+      (.file_id // .id) | strings | select(test($pattern)) | {id: ., room: $room}' <<<"$response" ||
       fail 'The file could not be sent.'
     ;;
   send|send-receipt)
@@ -490,7 +553,7 @@ case ${1:-} in
     # ChatGPT takes longer over a message that carries files.
     if ((${#attached[@]})); then request_time=90; fi
     sent_id=''
-    if response=$(request "$api/messaging/rooms/$room/messages"); then
+    if request "$api/messaging/rooms/$room/messages"; then
       sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
         select(.request_id == $id) | .id | strings | select(test($pattern))' <<<"$response") || sent_id=''
     else
@@ -505,9 +568,9 @@ case ${1:-} in
     for wait in 0 2 4; do
       [[ -z $sent_id ]] || break
       sleep "$wait"
-      page=$(request "$api/messaging/rooms/$room/messages?limit=10") || break
+      request "$api/messaging/rooms/$room/messages?limit=10" || break
       sent_id=$(jq -er --arg id "$request_id" --arg pattern "$id_pattern" '
-        first(.items[]? | select(.request_id == $id) | .id | strings | select(test($pattern)))' <<<"$page") || sent_id=''
+        first(.items[]? | select(.request_id == $id) | .id | strings | select(test($pattern)))' <<<"$response") || sent_id=''
     done
     [[ -n $sent_id ]] || fail 'Sending was not confirmed. Check the conversation before trying again.'
     if [[ $mode == send-receipt ]]; then
@@ -524,8 +587,8 @@ case ${1:-} in
     [[ $room =~ $id_pattern && $file_id =~ $id_pattern ]] || fail 'Give a conversation and a file.'
     # The file's address changes: ChatGPT gives the current one, as it does
     # chatgpt.com when a file is opened there.
-    info=$(request "$api/messaging/rooms/$room/files/$file_id") || stop $? 'The file could not be opened.'
-    IFS=$'\t' read -r url name < <(jq -r '[(.download_url // "" | tostring), (.name // "" | tostring)] | @tsv' <<<"$info") || true
+    request "$api/messaging/rooms/$room/files/$file_id" || stop $? 'The file could not be opened.'
+    IFS=$'\t' read -r url name < <(jq -r '[(.download_url // "" | tostring), (.name // "" | tostring)] | @tsv' <<<"$response") || true
     [[ ${url:-} =~ ^https://([a-z0-9.-]+\.oaiusercontent\.com|chatgpt\.com/backend-api)/[^[:space:]]*$ ]] ||
       fail 'The file could not be opened.'
     # Its own name, so that it opens with what opens its kind, in a folder
@@ -554,9 +617,9 @@ case ${1:-} in
     if [[ $1 == react ]]; then
       case ${4:-} in '❤️'|'👍'|'👎'|'‼️'|'😂'|'✅') ;; *) fail 'Give one of ❤️ 👍 👎 ‼️ 😂 ✅.' ;; esac
       request_body=$(jq -cn --arg reaction "$4" '{reaction: $reaction}')
-      request "$url" >/dev/null || stop $? 'The reaction was not saved.'
+      request "$url" || stop $? 'The reaction was not saved.'
     else
-      request --request DELETE "$url" >/dev/null || stop $? 'The reaction was not taken back.'
+      request --request DELETE "$url" || stop $? 'The reaction was not taken back.'
     fi
     ;;
   *)
