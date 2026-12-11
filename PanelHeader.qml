@@ -86,7 +86,8 @@ Item {
     id: badge
     anchors.horizontalCenter: parent.horizontalCenter
     // As on chatgpt.com, the badge hides only the soles of a pet's feet.
-    y: root.figure > 0 ? Math.round(root.figure + (pet.shown ? -Style.space(2) : Style.space(2))) : 0
+    // Without a figure, it stands as far from the top as the Dot would.
+    y: root.figure > 0 ? Math.round(root.figure + (pet.shown ? -Style.space(2) : Style.space(2))) : Math.round(root.gap)
     width: naming.implicitWidth + Style.space(24)
     height: naming.implicitHeight + Style.space(8)
     radius: height / 2
