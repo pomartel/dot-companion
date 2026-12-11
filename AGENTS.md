@@ -1,6 +1,6 @@
 # Agent guidelines
 
-Omarchy Dot Companion (`pomartel.dot-companion`) is an Omarchy shell plugin,
+Dot Companion (`pomartel.dot-companion`) is an Omarchy shell plugin,
 in QML, listed on the Omarchy plugin marketplace. `dot.sh` talks to ChatGPT
 through the private interface of the web app, with the session Codex keeps.
 

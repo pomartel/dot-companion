@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes to Omarchy Dot Companion. The version follows
+Notable changes to Dot Companion. The version follows
 [Semantic Versioning](https://semver.org/) and matches `version` in
 `manifest.json`; each release is tagged `vX.Y.Z`.
 

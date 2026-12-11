@@ -1,4 +1,4 @@
-# Omarchy Dot Companion
+# Dot Companion
 
 Talk to your ChatGPT Dot without leaving your desktop: open it from the bar,
 type or dictate from anywhere with a shortcut, and get notified when it
