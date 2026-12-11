@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as UI
-import "ShortcutModel.js" as ShortcutModel
 
 // The widget's settings, written to its shell.json entry as they change.
 ColumnLayout {
@@ -153,14 +152,9 @@ ColumnLayout {
   // The dictation shortcut, offered only when Omarchy has a dictation.
   readonly property var shortcut: root.widget.service ? root.widget.service.shortcut : null
   readonly property bool held: String(root.widget.setting("dictationShortcutMode", "") || "") === "hold"
-  // Saved on Enter or when the field is left, in Hyprland's spelling when it
-  // reads as a shortcut; the service binds it.
-  function saveShortcut(text) {
-    var parsed = ShortcutModel.parse(text)
-    var value = parsed ? parsed.text : String(text).trim()
-    if (value !== String(root.widget.setting("dictationShortcut", "") || "")) root.widget.save({dictationShortcut: value || null})
-    shortcutField.text = value
-  }
+  readonly property string dictationShortcut: String(root.widget.setting("dictationShortcut", "") || "")
+  // Where the keyboard goes back once a shortcut is recorded.
+  property var home: null
 
   Rule { visible: root.widget.canDictate }
 
@@ -169,20 +163,23 @@ ColumnLayout {
     Layout.fillWidth: true
     visible: root.widget.canDictate
     Name { text: root.strings.t("settingsShortcut") }
-    UI.TextField {
+    ShortcutField {
       id: shortcutField
       Layout.preferredWidth: root.controlWidth
-      text: String(root.widget.setting("dictationShortcut", "") || "")
-      placeholderText: root.strings.t("settingsShortcutOff")
+      value: root.dictationShortcut
+      manager: root.shortcut
+      strings: root.strings
+      home: root.home
       foreground: Commons.Color.popups.text
-      onAccepted: root.saveShortcut(text)
-      onEditingFinished: root.saveShortcut(text)
+      onPicked: function(shortcut) {
+        if (shortcut !== root.dictationShortcut) root.widget.save({dictationShortcut: shortcut || null})
+      }
     }
   }
   RowLayout {
     Layout.fillWidth: true
     visible: root.widget.canDictate
-    enabled: shortcutField.text.trim() !== ""
+    enabled: root.dictationShortcut !== ""
     opacity: enabled ? 1 : 0.4
     Name { text: root.strings.t("settingsShortcutMode") }
     UI.Dropdown {
@@ -203,11 +200,14 @@ ColumnLayout {
     horizontalAlignment: Text.AlignRight
     textFormat: Text.PlainText
     readonly property string problem: root.shortcut ? root.shortcut.problem : ""
-    text: problem === "conflict" ? root.strings.t("settingsShortcutTaken").arg(root.shortcut.takenBy || "?")
+    text: shortcutField.recording
+      ? root.strings.t(shortcutField.refused ? "settingsShortcutInvalid" : "settingsShortcutRecordingHint")
+      : problem === "conflict" ? root.strings.t("settingsShortcutTaken").arg(root.shortcut.takenBy || "?")
       : problem === "invalid" ? root.strings.t("settingsShortcutInvalid")
       : problem !== "" ? root.strings.t("settingsShortcutFailed")
       : root.strings.t(root.held ? "settingsShortcutHoldHint" : "settingsShortcutHint")
-    color: problem !== "" ? Commons.Color.urgent : root.widget.faint
+    color: problem !== "" && !shortcutField.recording || shortcutField.recording && shortcutField.refused
+      ? Commons.Color.urgent : root.widget.faint
     font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
   }

@@ -141,4 +141,14 @@ assert.strictEqual(Shortcut.registerCode(binds, "", "SUPER + D", "o", true),
 const held = Shortcut.bindings("bind\n\tmodmask: 64\n\tsubmap: \n\tkey: D\n\tdescription: Send the dictation to the Dot\n")
 assert.strictEqual(Shortcut.conflict(held, Shortcut.parse("SUPER + D")), null)
 assert.ok(Shortcut.registerCode(held, "SUPER + D", "SUPER + D", "o", false).startsWith('hl.unbind("SUPER + D"); hl.bind("SUPER + D"'))
+// Recorded from the keys: Qt's codes in Hyprland's spelling, the key under
+// Shift found by its place, and a key alone or one Hyprland cannot bind refused.
+const META = 0x10000000, SHIFT = 0x02000000, CTRL = 0x04000000
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x01000022, META, 133)), JSON.stringify({done: false, invalid: false, text: "SUPER"}))
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x2e, META, 60)), JSON.stringify({done: true, invalid: false, text: "SUPER + PERIOD"}))
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x3e, META | SHIFT, 60)), JSON.stringify({done: true, invalid: false, text: "SUPER + SHIFT + PERIOD"}))
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x21, CTRL | SHIFT, 10)), JSON.stringify({done: true, invalid: false, text: "CTRL + SHIFT + 1"}))
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x44, 0, 40)), JSON.stringify({done: false, invalid: true, text: "D"}))
+assert.strictEqual(JSON.stringify(Shortcut.recorded(0x01000035, META, 71)), JSON.stringify({done: true, invalid: false, text: "SUPER + F6"}))
+assert.strictEqual(Shortcut.recorded(0xc9, META, 61).invalid, true)
 console.log("ok")

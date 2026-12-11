@@ -227,6 +227,31 @@ ShellRoot {
           check(widget.problem === "", "Offline send error outlived the outage")
           service.apply(3, "")
           check(service.signedOut && service.messages.length === shown && shown > 0, "Session rejection dropped the conversation")
+          // The dictation shortcut is recorded from the keys pressed in its field.
+          var wasOpen = widget.panelOpen
+          if (!wasOpen) widget.openPanel()
+          widget.settingsOpen = true
+          var top = field
+          while (top.parent) top = top.parent
+          var recorder = find(top, function(x) { return x.picked !== undefined && x.held !== undefined })
+          check(recorder, "No field to record the dictation shortcut")
+          recorder.forceActiveFocus()
+          check(recorder.recording && service.shortcut.recording, "Clicking the shortcut field did not record")
+          recorder.press(Qt.Key_Meta, Qt.MetaModifier, 133)
+          check(recorder.text === "SUPER", "Held modifier not shown while recording")
+          recorder.press(Qt.Key_Q, 0, 24)
+          check(recorder.refused && recorder.recording, "A key without a modifier was taken")
+          recorder.press(Qt.Key_Greater, Qt.MetaModifier | Qt.ShiftModifier, 60)
+          check(widget.settings.dictationShortcut === "SUPER + SHIFT + PERIOD" && !recorder.recording
+            && !service.shortcut.recording, "Recorded shortcut not saved")
+          recorder.forceActiveFocus()
+          recorder.press(Qt.Key_Escape, 0, 9)
+          check(widget.settings.dictationShortcut === "SUPER + SHIFT + PERIOD" && !recorder.recording, "Escape changed the shortcut")
+          recorder.forceActiveFocus()
+          recorder.press(Qt.Key_Backspace, 0, 22)
+          check(!("dictationShortcut" in widget.settings), "Backspace did not remove the shortcut")
+          widget.settingsOpen = false
+          if (!wasOpen) widget.close()
           widget.settings = {replyNotifications:"system"}
           check(widget.notifications === "replies" && widget.replyIn === "system", "Old reply setting not carried over")
           widget.saveNotifications("always", widget.replyIn)

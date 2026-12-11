@@ -565,6 +565,7 @@ BarWidget {
           width: settingsView.width
           widget: root
           strings: strings
+          home: settingsView
         }
       }
 

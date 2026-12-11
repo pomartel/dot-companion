@@ -22,6 +22,16 @@ Item {
   property string problem: ""
   property string takenBy: ""
   property bool busy: false
+  // A shortcut is being recorded: Hyprland's other bindings are set aside so
+  // that every key reaches the panel, for twenty seconds at most.
+  property bool recording: false
+  function record(on) {
+    if (on === recording) return
+    recording = on
+    if (on) recordLimit.restart(); else recordLimit.stop()
+    Quickshell.execDetached(["hyprctl", "eval", on ? Model.recordCode() : Model.endRecordCode()])
+  }
+  Timer { id: recordLimit; interval: 20000; onTriggered: root.record(false) }
 
   function fail(reason, holder) {
     busy = false
@@ -55,6 +65,7 @@ Item {
   onEnabledChanged: if (enabled) applyLater.restart()
   Component.onCompleted: if (enabled) applyLater.restart()
   Component.onDestruction: {
+    if (recording) Quickshell.execDetached(["hyprctl", "eval", Model.endRecordCode()])
     if (registered) Quickshell.execDetached(["hyprctl", "eval", Model.releaseCode(registered, ownerId)])
   }
 

@@ -17,7 +17,7 @@ var MODIFIERS = { SUPER: 64, CTRL: 4, ALT: 8, SHIFT: 1 }
 // Punctuation as typed, by the name Hyprland gives its key.
 var SYMBOLS = { ".": "PERIOD", ",": "COMMA", "/": "SLASH", ";": "SEMICOLON", "'": "APOSTROPHE", "`": "GRAVE",
   "-": "MINUS", "=": "EQUAL", "[": "BRACKETLEFT", "]": "BRACKETRIGHT", "\\": "BACKSLASH" }
-var KEY = /^(?:[A-Z0-9]|F(?:[1-9]|[12][0-9]|3[0-5])|SPACE|RETURN|TAB|INSERT|DELETE|HOME|END|PAGE_UP|PAGE_DOWN|PERIOD|COMMA|SLASH|SEMICOLON|APOSTROPHE|GRAVE|MINUS|EQUAL|BRACKETLEFT|BRACKETRIGHT|BACKSLASH)$/
+var KEY = /^(?:[A-Z0-9]|F(?:[1-9]|[12][0-9]|3[0-5])|SPACE|RETURN|TAB|INSERT|DELETE|HOME|END|PAGE_UP|PAGE_DOWN|PERIOD|COMMA|SLASH|SEMICOLON|APOSTROPHE|GRAVE|MINUS|EQUAL|BRACKETLEFT|BRACKETRIGHT|BACKSLASH|LEFT|RIGHT|UP|DOWN)$/
 
 // "super + ." as { text: "SUPER + PERIOD", mask, key }; "" as no shortcut;
 // null when it is not modifiers and one key.
@@ -39,6 +39,42 @@ function parse(value) {
   if (!mask) return null
   var mods = ["SUPER", "CTRL", "ALT", "SHIFT"].filter(function(m) { return seen[m] })
   return { text: mods.concat([key]).join(" + "), mask: mask, key: key }
+}
+
+// Qt's key codes and modifier flags, for a shortcut recorded from the keys
+// pressed rather than typed out.
+var QT_MODIFIERS = [["SUPER", 0x10000000], ["CTRL", 0x04000000], ["ALT", 0x08000000], ["SHIFT", 0x02000000]]
+var QT_MODIFIER_KEYS = { 0x01000022: "SUPER", 0x01000053: "SUPER", 0x01000054: "SUPER", 0x01000021: "CTRL",
+  0x01000023: "ALT", 0x01000020: "SHIFT" }
+var QT_KEYS = { 0x20: "SPACE", 0x01000004: "RETURN", 0x01000005: "RETURN", 0x01000001: "TAB", 0x01000006: "INSERT",
+  0x01000007: "DELETE", 0x01000010: "HOME", 0x01000011: "END", 0x01000016: "PAGE_UP", 0x01000017: "PAGE_DOWN",
+  0x01000012: "LEFT", 0x01000013: "UP", 0x01000014: "RIGHT", 0x01000015: "DOWN" }
+// Hyprland matches a binding on the key's unshifted symbol, while Qt names
+// what Shift made of it: the digit or punctuation key is then found by where
+// it is on the keyboard.
+var SCAN_CODES = { 10: "1", 11: "2", 12: "3", 13: "4", 14: "5", 15: "6", 16: "7", 17: "8", 18: "9", 19: "0",
+  20: "MINUS", 21: "EQUAL", 34: "BRACKETLEFT", 35: "BRACKETRIGHT", 47: "SEMICOLON", 48: "APOSTROPHE",
+  49: "GRAVE", 51: "BACKSLASH", 59: "COMMA", 60: "PERIOD", 61: "SLASH" }
+
+// The keys held down so far, from a key press: `text` as Hyprland spells it,
+// and `done` once a key other than a modifier completes it. `invalid` when
+// that key cannot be bound, or comes without a modifier.
+function recorded(key, modifiers, scanCode) {
+  var held = {}
+  QT_MODIFIERS.forEach(function(m) { if (modifiers & m[1]) held[m[0]] = true })
+  if (QT_MODIFIER_KEYS[key]) held[QT_MODIFIER_KEYS[key]] = true
+  var mods = ["SUPER", "CTRL", "ALT", "SHIFT"].filter(function(m) { return held[m] })
+  if (QT_MODIFIER_KEYS[key]) return { done: false, invalid: false, text: mods.join(" + ") }
+  var name = ""
+  if (key >= 0x41 && key <= 0x5a) name = String.fromCharCode(key)
+  else if (key >= 0x01000030 && key <= 0x01000052) name = "F" + (key - 0x01000030 + 1)
+  else if (QT_KEYS[key]) name = QT_KEYS[key]
+  else if (held.SHIFT && SCAN_CODES[scanCode]) name = SCAN_CODES[scanCode]
+  else if (key >= 0x30 && key <= 0x39) name = String.fromCharCode(key)
+  else if (key > 0x20 && key < 0x7f) name = SYMBOLS[String.fromCharCode(key)] || ""
+  var shortcut = name && mods.length ? parse(mods.concat([name]).join(" + ")) : null
+  return shortcut ? { done: true, invalid: false, text: shortcut.text }
+    : { done: false, invalid: true, text: mods.concat(name ? [name] : []).join(" + ") }
 }
 
 // The output of `hyprctl binds`, one object a binding.
@@ -87,6 +123,17 @@ function registerCode(list, previous, next, owner, hold) {
     + JSON.stringify(RELEASE_DESCRIPTION) + ", " + JSON.stringify(STOP) + "); "
   else if (next) code += "hl.bind(" + key + ", hl.dsp.exec_cmd(" + JSON.stringify(COMMAND) + "), {description=" + JSON.stringify(DESCRIPTION) + "}); "
   return code + "_G." + OWNER_GLOBAL + " = " + JSON.stringify(owner)
+}
+
+// While a shortcut is recorded, Hyprland passes every key to the panel: an
+// empty submap of the plugin's own, left as soon as the recording ends.
+var RECORD_SUBMAP = "dot-companion-record"
+function recordCode() {
+  return "hl.define_submap(" + JSON.stringify(RECORD_SUBMAP) + ", function() hl.bind(\"F35\", hl.dsp.submap(\"reset\")) end); "
+    + "hl.dispatch(hl.dsp.submap(" + JSON.stringify(RECORD_SUBMAP) + "))"
+}
+function endRecordCode() {
+  return "if hl.get_current_submap() == " + JSON.stringify(RECORD_SUBMAP) + " then hl.dispatch(hl.dsp.submap(\"reset\")) end"
 }
 
 // Unbinds it, unless another shell has bound it since.
