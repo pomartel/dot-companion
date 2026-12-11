@@ -76,7 +76,7 @@ Change them from the panel, or in the widget entry of
 | `replyIn` | `"plugin"` | `"plugin"` opens the panel, `"system"` sends a desktop notification |
 | `replyTimeout` | `8` | Seconds before it closes: 1–600 (panel), 8–30 (notification), `0` to keep it open |
 | `barIcon` | Cloud | `"pet"` shows the Codex pet on the bar |
-| `language` | Automatic | `"en"` or `"fr"` (only in `shell.json`) |
+| `language` | Automatic | `"en"`, `"fr"`, `"es"`, `"pt"`, `"de"` or `"it"` (only in `shell.json`) |
 | `panelWidth` | `380` | 360–1000 |
 | `panelHeight` | `560` | 280–1200, the maximum height before the conversation scrolls |
 
