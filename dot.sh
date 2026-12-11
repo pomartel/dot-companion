@@ -23,7 +23,8 @@
 #                                   message sent, and does not tell the shell
 #   dot.sh context                  print the signed-in account, hashed, and
 #                                   where Codex keeps its session, as JSON,
-#                                   without a request
+#                                   without a request. An empty account means
+#                                   signed out, null means an unreadable session.
 #   dot.sh page [ROOM MEMBER [BEFORE]]
 #                                   like messages, but the first line is
 #                                   ready without downloading media. The
@@ -54,11 +55,14 @@ cache=${XDG_CACHE_HOME:-$HOME/.cache}/pomartel.dot-companion
 expected_account=${DOT_COMPANION_ACCOUNT:-}
 read_session() {
   local snapshot identity
-  snapshot=$(jq -er 'def subject: try (split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub) catch null;
-    .tokens | select((.access_token // "") != "" and (.account_id // "") != "") |
+  snapshot=$(jq -ser 'def subject: try (split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub) catch null;
+    select(length == 1) | .[0] | select(type == "object") |
+    if .tokens == null and .auth_mode != "chatgpt" then "signed-out"
+    else .tokens | select((.access_token | strings | length) > 0 and (.account_id | strings | length) > 0) |
     ((.id_token | subject) // (.access_token | subject) // "") as $user |
-    ([.account_id, $user] | tojson), "Authorization: Bearer \(.access_token)\nChatGPT-Account-Id: \(.account_id)\nX-OpenAI-Expected-Account-Id: \(.account_id)"' \
+    ([.account_id, $user] | tojson), "Authorization: Bearer \(.access_token)\nChatGPT-Account-Id: \(.account_id)\nX-OpenAI-Expected-Account-Id: \(.account_id)" end' \
     "$auth_file" 2>/dev/null) || return 3
+  if [[ $snapshot == signed-out ]]; then account=''; return 3; fi
   identity=$(sha256sum <<<"${snapshot%%$'\n'*}")
   account=${identity%% *}
   headers=${snapshot#*$'\n'}
@@ -401,9 +405,14 @@ case ${1:-} in
     { mkdir -p -- "$state" && chmod 700 -- "$state"; } || true
     # Images and the avatar were once shared by every conversation.
     rm -rf -- "${cache:?}/files" "${cache:?}/avatar"
-    account=''
-    read_session || account=''
-    jq -cn --arg account "$account" --arg path "$auth_file" '{account:$account, path:$path}'
+    # A missing file can be a replacement in progress. Offer sign-in if
+    # it stays missing, but only a complete signed-out record clears a draft.
+    account=unknown
+    read_session || true
+    missing=false
+    if [[ ! -e $auth_file ]]; then missing=true; fi
+    jq -cn --arg account "$account" --arg path "$auth_file" --argjson missing "$missing" \
+      '{account:(if $account == "unknown" then null else $account end), path:$path, missing:$missing}'
     ;;
   # In the background, after a read: a search that failed is tried again the
   # next day rather than the next week.

@@ -59,6 +59,7 @@
   "addFiles": "Ajouter des photos et des fichiers",
   "screenshot": "Prendre une capture d’écran",
   "addMore": "Ajouter des fichiers et plus",
+  "retryFile": "Réessayer",
   "removeFile": "Retirer %1",
   "file": "Fichier",
   "offlineFile": "Pas de connexion. Le fichier n’a pas été ajouté."

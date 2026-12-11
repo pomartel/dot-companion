@@ -143,6 +143,9 @@ BarWidget {
       root.problem = ""
       root.sendingUnseen = false
       root.sending = false
+      root.picking = false
+      root.shooting = false
+      shotDelay.stop()
       dictation.forget()
     }
     // Back online, a send that failed for want of a network no longer says so.
@@ -192,8 +195,7 @@ BarWidget {
   function pickFiles() {
     if (!service || picking || attachments.length >= service.attachmentLimit) return
     problem = ""
-    picking = true
-    service.pickFiles(strings.t("addFiles"), function(paths) {
+    picking = service.pickFiles(strings.t("addFiles"), function(paths) {
       root.picking = false
       if (paths.length && root.service) root.service.attach(paths, false)
       if (root.panelOpen) composer.field.forceActiveFocus()
@@ -203,6 +205,7 @@ BarWidget {
   function takeScreenshot() {
     if (!service || shooting || attachments.length >= service.attachmentLimit) return
     problem = ""
+    shotDelay.generation = service.generation
     shooting = true
     panelOpen = false
     quiet = false
@@ -210,13 +213,18 @@ BarWidget {
   }
   Timer {
     id: shotDelay
+    property int generation: 0
     // Long enough for the panel to be gone from what is captured.
     interval: Style.duration(250) + 100
-    onTriggered: root.service.screenshot(function(path) {
-      root.shooting = false
-      root.openPanel()
-      if (path && root.service) root.service.attach([path], true)
-    })
+    onTriggered: {
+      if (!root.service || generation !== root.service.generation) { root.shooting = false; return }
+      root.shooting = root.service.screenshot(generation, function(path) {
+        root.shooting = false
+        root.openPanel()
+        if (path && root.service) root.service.attach([path], true)
+      })
+      if (!root.shooting) root.openPanel()
+    }
   }
 
   function openPanel() {
@@ -266,7 +274,7 @@ BarWidget {
   function startDictation(hidden) {
     if (!dictation.available || phase !== "") return
     problem = ""
-    dictation.start(hidden)
+    dictation.start(root, hidden)
   }
   function finishDictation() { dictation.finish(false) }
   // Dictated text typed into the message box.
@@ -299,6 +307,7 @@ BarWidget {
 
   // What went wrong with a send, in words: offline, the panel's own.
   function failure(error, code) {
+    if (code === 3) return strings.t("signInTitle")
     return code === 5 ? strings.t("offlineSend") : error
   }
 
@@ -306,7 +315,7 @@ BarWidget {
     var text = composer.field.text
     // Offline, the message stays in the box until the network is back; it
     // waits too for its files to be in.
-    if (!service || service.offline || phase !== "" || service.uploading
+    if (!service || service.offline || phase !== "" || service.uploading || service.uploadFailed
         || (!/\S/.test(text) && attachments.length === 0)) return
     problem = ""
     sending = true
@@ -316,7 +325,7 @@ BarWidget {
     service.send(text, function(error, code) {
       root.sending = false
       if (!error) return
-      root.problem = root.failure(error, code)
+      if (code !== 3) root.problem = root.failure(error, code)
       if (composer.field.text === "") composer.field.text = text
     })
     if (sending) composer.field.clear()
@@ -327,6 +336,9 @@ BarWidget {
     service: root.service
     field: composer.field
     screen: root.QsWindow.window ? root.QsWindow.window.screen : null
+    onStageChanged: {
+      if (stage === "" && root.service && root.service.dictationOwner === root) root.service.dictationOwner = null
+    }
     onStartFailed: function(error) {
       root.problem = error
       root.openPanel()
@@ -567,7 +579,7 @@ BarWidget {
         // What the conversation and the box show for, read from what they
         // depend on: an item's `visible` follows its parent's too.
         readonly property bool talking: root.messages.length > 0 && !root.settingsOpen
-        readonly property bool writing: !root.signedOut && !root.settingsOpen
+        readonly property bool writing: !root.signedOut && !root.settingsOpen && !!root.service && !!root.service.account
         width: parent.width
         height: talking ? conversation.height : writing ? composer.height : 0
         visible: talking || writing

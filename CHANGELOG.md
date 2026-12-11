@@ -16,6 +16,14 @@ Notable changes to Dot Companion. The version follows
 - Scrolling back through a long conversation takes less work. Closed panels
   defer list updates, and reaction choices load when the menu opens.
 
+- A file selection, screenshot or download that finishes after a change
+  of account or conversation is ignored.
+- An unreadable session hides the conversation and keeps the draft until
+  the same account and conversation are verified again.
+- A message refused at sign-in returns to the box with its files. A refused
+  upload can be retried or removed after signing back in.
+- Dictation stops on the bar where it started, even after switching monitors.
+
 ## 1.0.0 — 2026-12-11
 
 First public version.

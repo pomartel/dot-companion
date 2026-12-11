@@ -32,7 +32,18 @@ cat >"$work/bin/curl" <<'STUB'
 set -eu
 account=$(sed -n 's/^ChatGPT-Account-Id: //p')
 printf '%s\n' "${*: -1}" >>"$XDG_RUNTIME_DIR/requests"
+if [[ -s $XDG_RUNTIME_DIR/deny && ( ${*: -1} == */messages || ${*: -1} == */files ) ]]; then
+  printf '{}\n401'
+  exit 0
+fi
 case ${*: -1} in
+  */rooms/"$account"/files/shared)
+    jq -nc --arg a "$account" '{download_url:("https://files.oaiusercontent.com/test/" + $a), name:"test.txt"}' ;;
+  https://files.oaiusercontent.com/test/*)
+    while [[ $1 != --output ]]; do shift; done
+    wait-release "${*: -1}"
+    echo fixture >"$2"
+    exit 0 ;;
   */backend-api/test-picture/*)
     [[ ${*: -1} == */late ]] || exit 22
     # This picture cannot finish before the test sees the text.
@@ -92,9 +103,37 @@ cat >"$work/bin/omarchy-dictation" <<'STUB'
 printf '%s\n' "$1" >>"$XDG_RUNTIME_DIR/dictation"
 if [[ $1 == start && -e $XDG_RUNTIME_DIR/dictation-fails ]]; then echo 'No microphone.' >&2; exit 1; fi
 STUB
+# Hold the picker, screenshot and both downloads until the test changes
+# accounts. No file chooser, screen capture or desktop app runs for real.
+cat >"$work/bin/wait-release" <<'STUB'
+#!/bin/bash
+name=${1##*/}
+echo "$name started" >>"$XDG_RUNTIME_DIR/events"
+for _ in {1..200}; do
+  if [[ -e $XDG_RUNTIME_DIR/release-$name ]]; then
+    echo "$name finished" >>"$XDG_RUNTIME_DIR/events"
+    exit 0
+  fi
+  sleep 0.05
+done
+exit 1
+STUB
+cat >"$work/bin/omarchy-file-select" <<'STUB'
+#!/bin/bash
+wait-release picker && echo "$XDG_RUNTIME_DIR/fixture.txt"
+STUB
+cat >"$work/bin/omasnap" <<'STUB'
+#!/bin/bash
+wait-release shot && cp "$TEST_PICTURE" "$OMASNAP_SCREENSHOT_DIR/test.png"
+STUB
+cat >"$work/bin/xdg-open" <<'STUB'
+#!/bin/bash
+echo "opened $1" >>"$XDG_RUNTIME_DIR/events"
+STUB
+echo fixture >"$XDG_RUNTIME_DIR/fixture.txt"
+chmod +x "$work/bin/"*
 mkdir -p "$XDG_CONFIG_HOME/omarchy/defaults"
 echo hex >"$XDG_CONFIG_HOME/omarchy/defaults/dictation"
-chmod +x "$work/bin/curl" "$work/bin/notify-send" "$work/bin/omarchy-dictation"
 export PATH="$work/bin:$PATH" TEST_PICTURE="$repo/reactions/check.png"
 printf '%s\n' 'output * mode 1200x800' >"$work/sway.conf"
 WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c "$work/sway.conf" >"$work/sway.log" 2>&1 &
@@ -117,4 +156,15 @@ if ! DOT_COMPANION_TEST_RESTART=1 timeout 15s qs -p "$work/config" --no-color >"
   cat "$work/qs.log"; exit 1
 fi
 cmp "$XDG_RUNTIME_DIR/sent" "$work/sent-before-restart"
+printf '%s\n' '{"tokens":{"account_id":"A","access_token":"fixture"}}' >"$CODEX_HOME/auth.json"
+rm -f "$XDG_RUNTIME_DIR/dictation-fails"
+: >"$XDG_RUNTIME_DIR/requests"
+: >"$XDG_RUNTIME_DIR/dictation"
+if ! DOT_COMPANION_TEST_SESSION=1 timeout 30s qs -p "$work/config" --no-color >"$work/qs.log" 2>&1 \
+    || ! grep -q 'SESSION TEST PASSED' "$work/qs.log"; then
+  cat "$work/qs.log"; exit 1
+fi
+cmp "$XDG_RUNTIME_DIR/sent" "$work/sent-before-restart"
+test -s "$XDG_RUNTIME_DIR/fixture.txt"
+test -z "$(find "$XDG_CACHE_HOME/pomartel.dot-companion/outgoing" -name '*.png' -print -quit)"
 echo 'Panel tests passed.'

@@ -41,6 +41,11 @@ ShellRoot {
       function hideTooltip(widget) {}
       // Drawn, so its clock runs, but not seen.
       Dot.Conversation { id: conv; width: 300; height: 200; opacity: 0; strings: Dot.Strings { id: convStrings; language: "en" } }
+      Loader {
+        id: other
+        active: test.sessionTest
+        sourceComponent: Dot.BarWidget { bar: other.parent; height: 32; settings: ({language:"en", notifications:"off"}) }
+      }
       Dot.BarWidget { id: widget; bar: parent; anchors.right: parent.right; height: 32; settings: ({language:"en", notifications:"off"}) }
     }
   }
@@ -102,9 +107,202 @@ ShellRoot {
   property string account
   readonly property string restartDraft: "Brouillon après redémarrage\nDeuxième ligne."
 
+  readonly property bool sessionTest: Quickshell.env("DOT_COMPANION_TEST_SESSION") === "1"
+  readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR")
+  FileView { id: deny; path: test.runtime + "/deny"; blockWrites: true; printErrors: false }
+  FileView { id: events; path: test.runtime + "/events"; blockAllReads: true; printErrors: false }
+  Process { id: releaseOld; command: ["touch", test.runtime + "/release-picker", test.runtime + "/release-shot", test.runtime + "/release-A"] }
+  Process { id: releaseNew; command: ["touch", test.runtime + "/release-B"] }
+
+  // Run separately from the conversation tests so that no messages or
+  // uploads from another scenario can pass for one of these operations.
   Timer {
     property int step: 0
-    interval: 150; running: true; repeat: true
+    property var ipc
+    readonly property string url: "https://chatgpt.com/backend-api/messaging/rooms/B/"
+    readonly property string fixture: test.runtime + "/fixture.txt"
+    interval: 120; running: test.sessionTest; repeat: true
+    onTriggered: {
+      try {
+        switch (step) {
+        case 0:
+          if (!service.account || !other.item) return
+          for (var child of service.data) if (child && typeof child.dictateStart === "function") ipc = child
+          widget.open()
+          for (child of widget.data) if ("focusTarget" in child) test.field = child.focusTarget
+          break
+        case 1:
+          if (service.room !== "A") return
+          test.account = service.account
+          field.text = "First draft"
+          auth.setText("{")
+          break
+        case 2:
+          if (!service.sessionPending) return
+          check(!service.account && !service.messages.length && !field.visible && !field.text, "Unverified account still visible")
+          check(savedDraft() === "First draft", "Unreadable session lost unsaved typing")
+          service.send("Never send", null)
+          service.attach([fixture], false)
+          check(!service.pending.length && !service.attachments.length, "Started work while the session was unknown")
+          auth.setText('{"tokens":{"account_id":"A","access_token":"fixture"}}')
+          break
+        case 3:
+          if (service.room !== "A") return
+          check(field.text === "First draft" && savedDraft() === field.text, "Same account did not recover its draft")
+          widget.pickFiles()
+          widget.takeScreenshot()
+          service.openSent("shared")
+          break
+        case 4:
+          if (!said(events, "picker started") || !said(events, "shot started") || !said(events, "A started")) return
+          auth.setText('{"tokens":{"account_id":"B","access_token":"fixture"}}')
+          break
+        case 5:
+          if (!service.account || service.account === test.account) return
+          check(!widget.picking && !widget.shooting && !service.fetchingFiles.shared, "Account switch left work pending")
+          widget.open()
+          break
+        case 6:
+          if (service.room !== "B") return
+          check(!field.text && !savedDraft(), "Switched accounts with a draft")
+          service.openSent("shared")
+          releaseOld.running = true
+          break
+        case 7:
+          if (!said(events, "picker finished") || !said(events, "shot finished") || !said(events, "A finished")
+              || !said(events, "B started")) return
+          break
+        case 8:
+          events.reload()
+          requests.reload()
+          check(service.fetchingFiles.shared && !events.text().includes("opened "), "Old download opened or cleared the new download")
+          check(!service.attachments.length && !/\/files$/m.test(requests.text()), "Old selection or screenshot uploaded")
+          releaseNew.running = true
+          break
+        case 9:
+          if (!said(events, "opened " + service.cacheDir + "/rooms/B/downloads/shared/test.txt")) return
+          check(!service.fetchingFiles.shared, "Completed download still busy")
+          deny.setText("1")
+          service.attach([fixture], false)
+          break
+        case 10:
+          if (!service.signedOut) return
+          check(!service.uploading && service.uploadFailed && service.attachments.length === 1, "Upload rejection stuck or lost file")
+          deny.setText("")
+          service.refresh(true)
+          break
+        case 11:
+          if (service.signedOut) return
+          check(said(requests, url + "files") === 1 && service.uploadFailed, "Sign-in retried an upload")
+          field.text = "Try later"
+          widget.submit()
+          check(!service.pending.length && field.text === "Try later", "Sent without the refused attachment")
+          var retry = find(field.parent.parent, function(x) { return x.visible && typeof x.retryUpload === "function" })
+          check(retry, "No retry button on refused upload")
+          retry.retryUpload()
+          break
+        case 12:
+          if (service.uploading) return
+          check(service.attachments[0].state === "ready" && said(requests, url + "files") === 2, "Manual retry failed")
+          deny.setText("1")
+          widget.submit()
+          break
+        case 13:
+          if (!service.signedOut || widget.sending) return
+          check(!service.pending.length && !service.messages.some(function(m) { return m.pending }), "Refused message still pending")
+          check(field.text === "Try later" && savedDraft() === field.text && service.attachments[0].state === "ready",
+            "Refused message lost its text or file")
+          deny.setText("")
+          service.refresh(true)
+          break
+        case 14:
+          if (service.signedOut) return
+          check(!service.pending.length && said(requests, url + "messages") === 1, "Reconnected with a ghost or automatic resend")
+          auth.setText('{"tokens":{}}')
+          break
+        case 15:
+          if (!service.sessionPending) return
+          check(!field.text && savedDraft() === "Try later", "Incomplete tokens exposed or erased the draft")
+          auth.setText('{"tokens":{"account_id":"A","access_token":"fixture"}}')
+          break
+        case 16:
+          if (service.room !== "A") return
+          check(!field.text && !savedDraft() && !service.attachments.length, "Another account inherited the recovered draft")
+          widget.close()
+          // With no Hyprland focus in headless Sway, the first widget
+          // stands for the bar on the currently focused monitor.
+          service.widgets = [widget, other.item]
+          ipc.dictateStart()
+          service.widgets = [other.item, widget]
+          ipc.dictateStart()
+          ipc.dictateStop()
+          check(widget.phase === "landing" && !other.item.phase, "Release went to the newly focused bar")
+          break
+        case 17:
+          if (widget.phase !== "") return
+          check(!service.dictationOwner && said(dictation, "start") === 1 && said(dictation, "stop") === 1, "Hold did not finish once")
+          ipc.dictate()
+          service.widgets = [widget, other.item]
+          ipc.dictate()
+          check(other.item.phase === "landing" && !widget.phase, "Second press started a new dictation")
+          break
+        case 18:
+          if (other.item.phase !== "") return
+          check(!service.dictationOwner && said(dictation, "stop") === 2, "Toggle lost its owner")
+          ipc.dictateStart()
+          service.widgets = [other.item, widget]
+          ipc.dictateCancel()
+          check(widget.dropped, "Cancel went to the newly focused bar")
+          break
+        case 19:
+          if (widget.phase !== "") return
+          check(!service.dictationOwner && said(dictation, "stop") === 3, "Cancel did not stop the microphone")
+          ipc.dictateStart()
+          check(service.dictationOwner === other.item, "Wrong owner before unloading a bar")
+          other.active = false
+          break
+        case 20:
+          if (said(dictation, "stop") < 4) return
+          check(!service.dictationOwner && said(dictation, "start") === 4 && said(dictation, "stop") === 4,
+            "Unloading the owner did not stop exactly once")
+          // A valid selection and screenshot still work after switching.
+          widget.openPanel()
+          widget.pickFiles()
+          break
+        case 21:
+          if (widget.picking || service.uploading) return
+          check(service.attachments.length === 1 && service.attachments[0].path === fixture, "Current selection was ignored")
+          service.detach(service.attachments[0].key)
+          widget.takeScreenshot()
+          break
+        case 22:
+          if (widget.shooting || service.uploading) return
+          check(widget.panelOpen && service.attachments.length === 1 && service.attachments[0].shot, "Current screenshot was ignored")
+          service.detach(service.attachments[0].key)
+          widget.takeScreenshot()
+          service.clearConversation()
+          check(!widget.shooting, "Delayed capture was not cancelled")
+          test.closedAt = Date.now()
+          break
+        case 23:
+          if (Date.now() - closedAt < 600) return
+          check(said(events, "shot started") === 2, "A screenshot started after switching conversations")
+          console.log("SESSION TEST PASSED")
+          Qt.quit()
+          return
+        }
+        step++
+        console.log("Session test step", step)
+      } catch (error) {
+        console.error("Session test step", step, error)
+        Qt.quit()
+      }
+    }
+  }
+
+  Timer {
+    property int step: 0
+    interval: 150; running: !test.sessionTest; repeat: true
     onTriggered: {
       try {
         if (Quickshell.env("DOT_COMPANION_TEST_RESTART") === "1") {
@@ -412,7 +610,7 @@ ShellRoot {
           break
         case 19:
           if (!widget.problem) return
-          check(widget.problem === "No microphone." && widget.panelOpen && widget.phase === "" && !widget.headless,
+          check(widget.problem === "No microphone." && !service.dictationOwner && widget.panelOpen && widget.phase === "" && !widget.headless,
             "A dictation that could not start said nothing: " + widget.problem)
           // The conversation's times and spacing.
           check(conv.duration(93) === "1:33" && conv.duration(5) === "0:05" && conv.duration(3600) === "60:00", "Call durations")

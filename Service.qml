@@ -75,7 +75,7 @@ Item {
   property string draft: ""
 
   function setDraft(text) {
-    if (text === draft) return
+    if (!account || text === draft) return
     draft = text
     draftSave.restart()
   }
@@ -114,7 +114,15 @@ Item {
   }
 
   function registerWidget(widget) { if (widgets.indexOf(widget) < 0) widgets = widgets.concat([widget]) }
-  function unregisterWidget(widget) { widgets = widgets.filter(function(w) { return w !== widget }) }
+  function unregisterWidget(widget) {
+    widgets = widgets.filter(function(w) { return w !== widget })
+    if (dictationOwner === widget) {
+      starter.done = null
+      stopper.done = null
+      stopDictation(null)
+      dictationOwner = null
+    }
+  }
 
   // The widget on the focused monitor's bar.
   function focusedWidget() {
@@ -123,13 +131,26 @@ Item {
       || widgets[0] || null
   }
 
-  // Runs `omarchy-dictation start` or `stop`, with whichever dictation Omarchy
-  // is set up to use. `done` gets "" or what went wrong.
-  function dictation(action, done) {
-    var process = action === "start" ? starter : stopper
-    if (process.running) { if (done) done(""); return }
-    process.done = done
-    process.running = true
+  // Only the first press follows focus. Keep the same bar through
+  // release, cancellation and delivery, even if the pointer changes screens.
+  property var dictationOwner: null
+  property bool stopRequested: false
+
+  function beginDictation(widget, done) {
+    if (!account || signedOut || dictationOwner || starter.running || stopper.running) return false
+    dictationOwner = widget
+    stopRequested = false
+    starter.done = done
+    starter.running = true
+    return true
+  }
+
+  function stopDictation(done) {
+    if (!dictationOwner || stopRequested) return
+    stopRequested = true
+    stopper.done = done
+    // A quick release or a disappearing bar can beat the start command.
+    if (!starter.running) stopper.running = true
   }
 
   // The user's reactions on their way, by message: the emoji, or "" for one
@@ -198,11 +219,12 @@ Item {
 
   // Files for the next message, as chatgpt.com takes them: each goes into
   // the conversation as soon as it is added, and the message names them.
-  // {key, path, name, image, shot, state: "uploading" or "ready", fileId}
+  // {key, path, name, image, shot, state: "uploading", "failed" or "ready", fileId}
   property var attachments: []
   property int attachmentSeed: 0
   readonly property int attachmentLimit: 10
   readonly property bool uploading: attachments.some(function(a) { return a.state === "uploading" })
+  readonly property bool uploadFailed: attachments.some(function(a) { return a.state === "failed" })
   // A file could not go in: the widget says why.
   signal attachmentFailed(string problem)
   // Screenshots wait here for the message that carries them.
@@ -218,13 +240,29 @@ Item {
       var item = {key: "a" + (++attachmentSeed), path: path, name: path.slice(path.lastIndexOf("/") + 1).slice(0, 200),
         image: /\.(png|jpe?g|webp|gif)$/i.test(path), shot: shot === true, state: "uploading", fileId: ""}
       added.push(item)
-      var job = uploadJob.createObject(root, {key: item.key, generation: generation,
-        command: room ? [script, "upload", "--room", room, path] : [script, "upload", path]})
-      job.running = true
+      upload(item)
     }
     if (paths.length > added.length && attachments.length + added.length >= attachmentLimit)
       attachmentFailed("A message carries up to " + attachmentLimit + " files.")
     attachments = attachments.concat(added)
+  }
+
+  function upload(item) {
+    var job = uploadJob.createObject(root, {key: item.key, generation: generation,
+      command: room ? [script, "upload", "--room", room, item.path] : [script, "upload", item.path]})
+    job.running = true
+  }
+
+  // Only the user may retry a refused file. Never silently leave it out
+  // of a message or upload it again on sign-in.
+  function retryUpload(key) {
+    if (!account || signedOut || offline) return
+    var index = attachments.findIndex(function(a) { return a.key === key && a.state === "failed" })
+    if (index < 0) return
+    var next = attachments.slice()
+    next[index] = Object.assign({}, next[index], {state: "uploading"})
+    attachments = next
+    upload(next[index])
   }
 
   // Takes a file back out of the next message.
@@ -248,41 +286,44 @@ Item {
       try { reply = JSON.parse(text) } catch (_) {}
       if (!reply || !Model.ID.test(reply.id || "") || (room && reply.room !== room)) code = 1
     }
-    if (code === 3 || code === 4) { apply(code, ""); return }
-    if (code !== 0) {
+    if (code === 4) { apply(code, ""); return }
+    if (code !== 0 && code !== 3) {
       if (code === 5) wentOffline()
-      var failed = attachments[index]
-      attachments = attachments.filter(function(a) { return a.key !== key })
-      dropShot(failed)
+      detach(key)
       attachmentFailed(code === 5 ? "offline" : problem(code, error))
       return
     }
     var next = attachments.slice()
-    next[index] = Object.assign({}, next[index], {state: "ready", fileId: reply.id})
+    next[index] = Object.assign({}, next[index], code === 3 ? {state: "failed"} : {state: "ready", fileId: reply.id})
     attachments = next
+    if (code === 3) apply(code, "")
   }
 
   // The desktop's file chooser, for files to add. `done` gets their paths.
   function pickFiles(title, done) {
-    if (picker.running) return
+    if (picker.running || !account || signedOut) return false
+    picker.generation = generation
     picker.done = done
     picker.command = ["omarchy-file-select", "--title", String(title), "--multiple"]
     picker.running = true
+    return true
   }
 
   // A screenshot as Omarchy takes them: a region, a window or the screen.
   // `done` gets the path of the picture, or "" when none was taken.
-  function screenshot(done) {
-    if (shooter.running) return
+  function screenshot(started, done) {
+    if (started !== generation || shooter.running || !account || signedOut) return false
+    shooter.generation = started
     shooter.done = done
     shooter.running = true
+    return true
   }
 
   // Sends `text` to the Dot, with the files added for it unless `bare`.
   // `done` gets "" or what went wrong.
   function send(text, done, bare) {
     if (!account || signedOut) { if (done) done("Sign in to ChatGPT with Codex."); return }
-    if (sender.running || uploading) { if (done) done("busy"); return }
+    if (sender.running || uploading || (!bare && uploadFailed)) { if (done) done("busy"); return }
     var carried = bare ? [] : attachments.filter(function(a) { return a.state === "ready" })
     // Shown at once from where they are, until the conversation has them.
     var files = carried.map(function(a) {
@@ -362,19 +403,21 @@ Item {
   property var fetchingFiles: ({})
   function openSent(fileId) {
     fileId = String(fileId || "")
-    if (!room || !Model.ID.test(fileId) || fetchingFiles[fileId]) return
+    if (!room || !account || signedOut || !Model.ID.test(fileId) || fetchingFiles[fileId]) return
     var fetching = Object.assign({}, fetchingFiles)
     fetching[fileId] = true
     fetchingFiles = fetching
-    fileJob.createObject(root, {fileId: fileId, room: room, command: [script, "file", room, fileId]}).running = true
+    fileJob.createObject(root, {fileId: fileId, generation: generation, command: [script, "file", room, fileId]}).running = true
   }
 
-  function fetchedFile(fileId, forRoom, code, output, error) {
+  function fetchedFile(fileId, jobGeneration, code, output, error) {
+    if (jobGeneration !== generation) return
     var fetching = Object.assign({}, fetchingFiles)
     delete fetching[fileId]
     fetchingFiles = fetching
+    if (!account || signedOut) return
     var path = String(output).trim()
-    var directory = cacheDir + "/rooms/" + forRoom + "/downloads/" + fileId + "/"
+    var directory = cacheDir + "/rooms/" + room + "/downloads/" + fileId + "/"
     if (code === 0 && path.startsWith(directory) && path.indexOf("/", directory.length) < 0 && path.length > directory.length)
       Quickshell.execDetached(["xdg-open", path])
     else
@@ -457,7 +500,7 @@ Item {
 
   function apply(code, text) {
     var data = code === 0 ? readPage(text) : null
-    if (code === 4) { clearConversation(); checkContext(true); return }
+    if (code === 4) { clearConversation(); account = ""; checkContext(true); return }
     if (code === 5) { wentOffline(); return }
     offline = false
     offlineDelay = 0
@@ -554,7 +597,8 @@ Item {
 
   property bool restored: false
 
-  function clearConversation() {
+  function clearConversation(preserveDraft) {
+    if (preserveDraft) flushDraft()
     generation++
     room = ""
     member = ""
@@ -564,6 +608,7 @@ Item {
     pet = ""
     messages = []
     mediaQueue.clear()
+    fetchingFiles = ({})
     pending = []
     reacting = ({})
     reactionQueue = []
@@ -582,7 +627,7 @@ Item {
     store.setText("")
     draft = ""
     draftSave.stop()
-    draftStore.setText("")
+    if (!preserveDraft) draftStore.setText("")
     conversationCleared()
   }
 
@@ -611,6 +656,19 @@ Item {
     else context.running = true
   }
 
+  // A session file can be momentarily incomplete or unavailable. Invalidate
+  // all older work and hide the conversation. Wait for a verified identity
+  // and a fresh room before showing the saved text again.
+  property bool sessionPending: false
+  Timer {
+    id: contextRetry
+    interval: 1000
+    onTriggered: {
+      interval = Math.min(60000, interval * 2)
+      root.checkContext(root.panelOpen || root.alwaysWatching)
+    }
+  }
+
   Process {
     id: context
     property bool again: false
@@ -623,16 +681,28 @@ Item {
       if (again) { again = false; running = true; return }
       var info = null
       try { info = JSON.parse(contextOutput.text) } catch (_) {}
-      var next = code === 0 && info ? info.account : ""
-      if (info) root.authPath = info.path
+      if (info && info.path) root.authPath = info.path
+      if (code !== 0 || !info || typeof info.account !== "string") {
+        if (!root.sessionPending) root.clearConversation(true)
+        root.sessionPending = true
+        root.account = ""
+        root.signedOut = !!(info && info.missing)
+        if (!contextRetry.running) contextRetry.start()
+        return
+      }
+      contextRetry.stop()
+      contextRetry.interval = 1000
+      var next = info.account
       var changed = next !== root.account
-      if (initialized && changed) root.clearConversation()
+      var recovering = root.sessionPending
+      root.sessionPending = false
+      if ((root.account && changed) || (!next && (recovering || !initialized))) root.clearConversation()
       root.account = next
-      if (!initialized) {
-        root.restore()
+      if (next && (!initialized || recovering)) {
+        if (!recovering) root.restore()
         root.restoreDraft()
       }
-      if (changed || !initialized) root.signedOut = !next
+      if (changed || !initialized || recovering) root.signedOut = !next
       initialized = true
       var wanted = refreshAfter || (changed && root.panelOpen)
       refreshAfter = false
@@ -715,7 +785,13 @@ Item {
     command: ["omarchy-dictation", "start"]
     stdout: StdioCollector {}
     stderr: StdioCollector { id: startError }
-    onExited: function(code) { if (done) done(root.problem(code, startError.text)) }
+    onExited: function(code) {
+      var complete = done
+      done = null
+      if (code !== 0) stopper.done = null
+      else if (root.stopRequested) stopper.running = true
+      if (complete) complete(root.problem(code, startError.text))
+    }
   }
 
   Process {
@@ -724,7 +800,11 @@ Item {
     command: ["omarchy-dictation", "stop"]
     stdout: StdioCollector {}
     stderr: StdioCollector { id: stopError }
-    onExited: function(code) { if (done) done(root.problem(code, stopError.text)) }
+    onExited: function(code) {
+      var complete = done
+      done = null
+      if (complete) complete(root.problem(code, stopError.text))
+    }
   }
 
   Process {
@@ -744,24 +824,24 @@ Item {
       stdinEnabled = true
       var sentItem = item
       var files = carried
+      var complete = done
+      done = null
       item = null
       carried = []
       draftText = ""
-      if (generation !== root.generation) return
-      // Not sent, the files go back to the box with the text, ahead of any
-      // added since.
-      if (code !== 0) root.attachments = files.concat(root.attachments).slice(0, root.attachmentLimit)
+      if (generation !== root.generation || code === 4) {
+        files.forEach(root.dropShot)
+        if (generation === root.generation) root.apply(code, "")
+        return
+      }
       var ack = null
       if (code === 0) {
         try { ack = JSON.parse(receipt.text) } catch (_) {}
         if (!ack || !Model.ID.test(ack.id || "") || (root.room && root.room !== ack.room)) code = 1
       }
-      if (code === 3 || code === 4) {
-        root.apply(code, "")
-        if (code === 3 && done) done(root.problem(code, sendError.text), code)
-        root.keepDraft()
-        return
-      }
+      // A refusal ends the operation too. Return recoverable files and
+      // remove only this bubble before alerting the panel.
+      if (code !== 0) root.attachments = files.concat(root.attachments).slice(0, root.attachmentLimit)
       if (code === 5) root.wentOffline()
       if (code === 0) { sentItem.serverId = ack.id; root.remember(ack.id) }
       if (code !== 0 || root.messages.some(function(m) { return m.id === sentItem.serverId })) {
@@ -769,8 +849,9 @@ Item {
         root.messages = root.messages.filter(function(m) { return m.id !== sentItem.id })
       }
       if (code === 0) root.sent()
-      if (done) done(root.problem(code, sendError.text), code)
+      if (complete) complete(root.problem(code, sendError.text), code)
       root.keepDraft()
+      if (code === 3) root.apply(code, "")
     }
   }
 
@@ -821,12 +902,12 @@ Item {
     Process {
       id: fetcher
       property string fileId: ""
-      property string room: ""
+      property int generation: 0
       environment: ({DOT_COMPANION_ACCOUNT: root.account})
       stdout: StdioCollector { id: fileOutput }
       stderr: StdioCollector { id: fileError }
       onExited: function(code) {
-        root.fetchedFile(fileId, room, code, fileOutput.text, fileError.text)
+        root.fetchedFile(fileId, generation, code, fileOutput.text, fileError.text)
         fetcher.destroy()
       }
     }
@@ -834,14 +915,18 @@ Item {
 
   Process {
     id: picker
+    property int generation: 0
     property var done: null
     stdout: StdioCollector { id: picked }
     stderr: StdioCollector { id: pickError }
     onExited: function(code) {
+      var complete = done
+      done = null
+      if (generation !== root.generation) return
       var paths = code === 0 ? picked.text.split("\n").filter(function(p) { return /^\//.test(p) }) : []
       // 1 is nothing picked; anything else is a chooser that never opened.
       if (code > 1) root.attachmentFailed(root.problem(code, pickError.text))
-      if (done) done(paths)
+      if (complete) complete(paths)
     }
   }
 
@@ -849,19 +934,28 @@ Item {
   // day later, an unsent one is gone.
   Process {
     id: shooter
+    property int generation: 0
     property var done: null
     command: ["sh", "-c", 'dir=$1; mkdir -p -- "$dir" && chmod 700 -- "$dir" || exit 1; '
       + 'find "$dir" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf -- {} + 2>/dev/null; '
       + 'run=$(mktemp -d -- "$dir/capture.XXXXXX") || exit 1; '
       + 'OMASNAP_SCREENSHOT_DIR=$run omasnap --save; '
       + 'shot=$(find "$run" -maxdepth 1 -type f -name "*.png" -print -quit); '
-      + 'if [ -n "$shot" ]; then out="$dir/Screenshot $(date "+%Y-%m-%d at %H.%M.%S").png"; mv -f -- "$shot" "$out" && printf "%s\n" "$out"; fi; '
+      + 'if [ -n "$shot" ]; then out="$dir/Screenshot $(date "+%Y-%m-%d at %H.%M.%S")-${run##*.}.png"; mv -f -- "$shot" "$out" && printf "%s\n" "$out"; fi; '
       + 'rm -rf -- "$run"', "sh", root.shotDir]
     stdout: StdioCollector { id: shot }
     stderr: StdioCollector {}
     onExited: function(code) {
+      var complete = done
+      done = null
       var path = shot.text.trim()
-      if (done) done(code === 0 && path.startsWith(root.shotDir + "/") ? path : "")
+      if (code !== 0 || !path.startsWith(root.shotDir + "/")) path = ""
+      if (generation !== root.generation || !root.account || root.signedOut) {
+        if (path) root.dropShot({shot: true, path: path})
+        if (generation === root.generation && complete) complete("")
+        return
+      }
+      if (complete) complete(path)
     }
   }
 
@@ -916,7 +1010,8 @@ Item {
   Timer {
     interval: root.watching && root.awaitingReply ? 2000 : (root.watching || root.panelOpen ? 5000 : 60000)
     repeat: true
-    running: root.watching || root.panelOpen || (root.alwaysWatching && root.account !== "" && !root.signedOut)
+    running: !root.sessionPending && (root.watching || root.panelOpen
+      || (root.alwaysWatching && root.account !== "" && !root.signedOut))
     onTriggered: root.refresh()
   }
 
@@ -947,9 +1042,13 @@ Item {
     function settings(): void { var w = root.focusedWidget(); if (w) w.toggleSettingsCard() }
     function open(): void { var w = root.focusedWidget(); if (w) w.open() }
     function close(): void { root.widgets.forEach(function(w) { w.close() }) }
-    function dictate(): void { var w = root.focusedWidget(); if (w) w.dictate() }
-    function dictateStart(): void { var w = root.focusedWidget(); if (w) w.startDictation(!w.panelOpen) }
-    function dictateStop(): void { var w = root.focusedWidget(); if (w) w.finishDictation() }
-    function dictateCancel(): void { var w = root.focusedWidget(); if (w) w.cancelDictation() }
+    function dictate(): void { var w = root.dictationOwner || root.focusedWidget(); if (w) w.dictate() }
+    function dictateStart(): void {
+      if (root.dictationOwner) return
+      var w = root.focusedWidget()
+      if (w) w.startDictation(!w.panelOpen)
+    }
+    function dictateStop(): void { if (root.dictationOwner) root.dictationOwner.finishDictation() }
+    function dictateCancel(): void { if (root.dictationOwner) root.dictationOwner.cancelDictation() }
   }
 }

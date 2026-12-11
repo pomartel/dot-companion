@@ -39,18 +39,22 @@ Scope {
   // out of sight; `dropped` when it is to be thrown away.
   signal done(string text, bool hidden, bool dropped, bool sendNow)
 
-  function start(hidden) {
-    if (!available || stage !== "") return
+  function start(widget, hidden) {
+    if (!available || stage !== "" || !service.beginDictation(widget, started)) return
     headless = hidden === true
     dropped = false
     sendWhenLanded = false
     stage = "recording"
-    service.dictation("start", function(error) {
-      if (!error || root.stage !== "recording") return
-      root.stage = ""
-      root.headless = false
-      root.startFailed(error)
-    })
+  }
+
+  function started(error) {
+    if (!error) return
+    focusWait.stop()
+    landed.stop()
+    silence.stop()
+    stage = ""
+    headless = false
+    startFailed(error)
   }
 
   // The dictation types what it heard into the focused window, so the field
@@ -99,8 +103,6 @@ Scope {
     done(text, hidden, drop, go)
   }
 
-  Component.onDestruction: if (stage === "recording" && service) service.dictation("stop", null)
-
   Timer {
     id: focusWait
     property int tries: 0
@@ -113,7 +115,7 @@ Scope {
       stop()
       silence.interval = 30000
       silence.restart()
-      if (root.service) root.service.dictation("stop", function(error) {
+      if (root.service) root.service.stopDictation(function(error) {
         if (error) root.stopFailed(error)
         // Nothing was said if nothing lands now. Some dictation transcribes
         // after its command returns, and gets longer.

@@ -113,6 +113,16 @@ for args in '' 'nope' 'messages-all'; do
 done
 
 signed_in() { printf '{"auth_mode":"chatgpt","tokens":{"access_token":"t","account_id":"a","refresh_token":"r","id_token":"i"}}' >"$CODEX_HOME/auth.json"; }
+run context
+check "missing session is not proof of logout" 'null true' "$(jq -r '[.account,.missing] | map(tostring) | join(" ")' <<<"$out")"
+for bad in '' '{' '[]' '{}{}' '{"tokens":{"account_id":"A"}}' '{"auth_mode":"chatgpt"}'; do
+  printf '%s' "$bad" >"$CODEX_HOME/auth.json"
+  run context
+  check "indeterminate session $bad" 'null' "$(jq -c .account <<<"$out")"
+done
+echo '{}' >"$CODEX_HOME/auth.json"
+run context
+check "valid sign-out" '""' "$(jq -c .account <<<"$out")"
 signed_in
 mkdir -p "$XDG_CACHE_HOME/pomartel.dot-companion/files" "$XDG_CACHE_HOME/pomartel.dot-companion/rooms/r"
 touch "$XDG_CACHE_HOME/pomartel.dot-companion/avatar"

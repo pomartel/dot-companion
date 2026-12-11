@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
@@ -109,7 +111,7 @@ Rectangle {
 
         // A file: a page, and its name along the bottom.
         PathIcon {
-          visible: !tile.pictured
+          visible: !tile.pictured && tile.modelData.state !== "failed"
           anchors.horizontalCenter: parent.horizontalCenter
           y: Math.round(parent.height * 0.3 - height / 2)
           size: Style.space(16)
@@ -117,6 +119,7 @@ Rectangle {
           path: Icons.document
         }
         Text {
+          id: fileName
           visible: !tile.pictured
           x: Style.space(7)
           width: parent.width - x * 2
@@ -148,6 +151,40 @@ Rectangle {
         color: tileHover.hovered ? Util.alpha(Commons.Color.popups.text, 0.05) : "transparent"
         border.width: 1
         border.color: Util.alpha(Commons.Color.popups.text, tileHover.hovered ? 0.25 : 0.12)
+      }
+
+      // A session refusal leaves the file here for an explicit retry.
+      Rectangle {
+        x: face.x
+        y: face.y
+        width: face.width
+        height: tile.pictured ? face.height : Math.round(face.height * 0.65)
+        radius: face.radius
+        visible: tile.modelData.state === "failed"
+        color: Util.alpha(face.color, 0.85)
+        Accessible.role: Accessible.Button
+        Accessible.name: retryLabel.text + " " + tile.modelData.name
+        Accessible.onPressAction: retryUpload()
+        function retryUpload() {
+          root.widget.engage()
+          if (root.widget.service) root.widget.service.retryUpload(tile.modelData.key)
+        }
+        Text {
+          id: retryLabel
+          anchors.centerIn: parent
+          width: parent.width - Style.space(4)
+          horizontalAlignment: Text.AlignHCenter
+          font.pixelSize: fileName.font.pixelSize
+          fontSizeMode: Text.HorizontalFit
+          minimumPixelSize: Style.space(8)
+          color: fileName.color
+          text: root.strings.t("retryFile")
+        }
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: parent.retryUpload()
+        }
       }
 
       // A little round button on its corner takes it out.
@@ -299,7 +336,7 @@ Rectangle {
     readonly property var service: root.widget.service
     readonly property bool ready: root.widget.phase === "recording"
       || (root.widget.phase === "" && (/\S/.test(field.text) || root.widget.attachments.length > 0)
-        && !(service && (service.offline || service.uploading)))
+        && !(service && (service.offline || service.uploading || service.uploadFailed)))
     anchors.right: parent.right
     anchors.rightMargin: Style.space(5)
     anchors.bottom: parent.bottom
