@@ -390,8 +390,9 @@ BarWidget {
       height: Style.bar.iconCanvas
       scale: button.pressScale
       color: root.listening || root.delivering ? Commons.Color.accent : button.foreground
-      // Its eyes stay open while it waits for a reply to a message sent from here.
-      awake: button.tooltipHovered || root.listening || root.panelOpen || sentWink.running
+      // Its eyes stay open through a dictation and while it waits for a reply
+      // to a message sent from here.
+      awake: button.tooltipHovered || root.listening || root.delivering || root.panelOpen || sentWink.running
         || (root.service !== null && root.service.awaitingReply)
       // It breathes while a dictation goes out, lit, and while a reply is
       // awaited, in its usual color; still with animations off.
