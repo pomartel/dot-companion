@@ -9,6 +9,8 @@ Notable changes to Dot Companion. The version follows
 - The marketplace preview keeps the name, tagline and pet visible on wide cards.
   It highlights the pet and shows a sound wave for dictation.
 - The README uses the same 16:9 image as the Sudomarchy post.
+- The Sunset demo and a getting started guide show how to dictate a message,
+  change notifications and put the Dot’s pet on the bar.
 - After the Dot's first reply, the plugin checks every five seconds for
   follow-ups, such as an answer that arrives after the Dot restates the question.
 - Messages appear without waiting for pictures, the avatar or its animation.
