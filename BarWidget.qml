@@ -393,15 +393,15 @@ BarWidget {
       // Its eyes stay open while it waits for a reply to a message sent from here.
       awake: button.tooltipHovered || root.listening || root.panelOpen || sentWink.running
         || (root.service !== null && root.service.awaitingReply)
-      // It fades in and out while a dictation goes out, lit, and while a reply
-      // is awaited, in its usual color; still with animations turned off.
+      // It fades in and out while a dictation goes out, lit, and more slowly
+      // while a reply is awaited, in its usual color; still with animations off.
       SequentialAnimation on opacity {
         running: (root.delivering || (root.service !== null && root.service.awaitingReply))
           && Style.duration(450) > 0
         loops: Animation.Infinite
         alwaysRunToEnd: true
-        NumberAnimation { to: 0.35; duration: Style.duration(450); easing.type: Easing.OutCubic }
-        NumberAnimation { to: 1; duration: Style.duration(450); easing.type: Easing.OutCubic }
+        NumberAnimation { to: 0.35; duration: Style.duration(root.delivering ? 450 : 1200); easing.type: root.delivering ? Easing.OutCubic : Easing.InOutSine }
+        NumberAnimation { to: 1; duration: Style.duration(root.delivering ? 450 : 1200); easing.type: root.delivering ? Easing.OutCubic : Easing.InOutSine }
       }
     }
   }
