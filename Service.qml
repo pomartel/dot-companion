@@ -390,10 +390,14 @@ Item {
       + 'exec xdg-open https://chatgpt.com/dots'])
   }
 
-  // Signs Codex in to ChatGPT in a terminal, or shows where to get Codex.
+  // Signs Codex in to ChatGPT in a terminal. Without Codex, installs it as
+  // Omarchy's menu does, or shows where to get it outside Omarchy.
   function signIn() {
     Quickshell.execDetached(["sh", "-c",
-      'if ! command -v codex >/dev/null 2>&1; then exec xdg-open https://developers.openai.com/codex/cli; fi; '
+      'if ! command -v codex >/dev/null 2>&1; then '
+      + 'if command -v omarchy-install-ai-cli >/dev/null 2>&1 && command -v omarchy-launch-floating-terminal-with-presentation >/dev/null 2>&1; then '
+      + 'exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli codex"; fi; '
+      + 'exec xdg-open https://developers.openai.com/codex/cli; fi; '
       + 'if command -v omarchy-launch-floating-terminal-with-presentation >/dev/null 2>&1; then '
       + 'exec omarchy-launch-floating-terminal-with-presentation codex login; fi; '
       + 'exec xdg-terminal-exec -e codex login'])

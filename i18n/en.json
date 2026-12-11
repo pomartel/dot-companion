@@ -10,7 +10,7 @@
   "signInBody": "Dot uses the ChatGPT session of Codex. Sign in with Codex to see your conversation.",
   "signIn": "Sign in with Codex",
   "codexMissing": "Dot uses the ChatGPT session of Codex. Install Codex, then sign in with your ChatGPT account.",
-  "getCodex": "Get Codex",
+  "getCodex": "Install Codex",
   "loadingOlder": "Loading earlier messages…",
   "call": "Call · %1",
   "paused": "Paused",
