@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "pomartel",
   "license": "MIT",
-  "description": "Talk to your ChatGPT Dot without leaving your desktop: open it from the bar, type or dictate from anywhere with a shortcut, and get notified when it replies.",
+  "description": "Chat with your ChatGPT Dot from the bar. Dictate from anywhere with a keyboard shortcut and get notified when it replies.",
   "kinds": [
     "service",
     "bar-widget"
