@@ -6,6 +6,11 @@ Notable changes to Dot Companion. The version follows
 
 ## Unreleased
 
+## 1.0.2 — 2026-12-12
+
+- A Codex that stalls during a session renewal is stopped within a few
+  seconds, so it can't hold up later renewals.
+
 ## 1.0.1 — 2026-12-12
 
 - Codex renews an expired session itself: the plugin no longer writes

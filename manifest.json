@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "pomartel.dot-companion",
   "name": "Dot Companion",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "pomartel",
   "license": "MIT",
   "description": "Chat with your ChatGPT Dot from the bar. Dictate from anywhere with a keyboard shortcut and get notified when it replies.",

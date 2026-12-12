@@ -87,33 +87,58 @@ read_session() {
   expected_account=$account
 }
 
+# Asks Codex to renew its session, in `reply`, within hard deadlines: 30
+# seconds for the answer, 5 to quit once its input closes, 2 after SIGTERM.
+# A Codex still there after SIGKILL is left behind, never waited for.
+ask_codex() {
+  local pid in out line deadline left
+  reply=''
+  coproc codex_server { exec {lock}>&-; CODEX_HOME=$codex_home exec codex app-server 2>/dev/null; }
+  # shellcheck disable=SC2154 # bash sets codex_server_PID with the coproc
+  pid=$codex_server_PID out=${codex_server[0]:-} in=${codex_server[1]:-}
+  if [[ -n $in && -n $out ]]; then
+    # Should Codex quit before reading, the write fails rather than end the
+    # script. A subshell cannot write instead: bash closes coproc pipes there.
+    trap '' PIPE
+    printf '%s\n' '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"dot_companion","version":"1"}}}' \
+      '{"method":"initialized"}' '{"id":2,"method":"account/read","params":{"refreshToken":true}}' 1>&"$in" 2>/dev/null
+    trap - PIPE
+    deadline=$((SECONDS + 30))
+    while left=$((deadline - SECONDS)); ((left > 0)) && IFS= read -r -t "$left" line <&"$out"; do
+      reply=$(jq -c 'select(type == "object" and .id == 2)' <<<"$line" 2>/dev/null) && [[ -n $reply ]] && break
+    done
+  fi
+  [[ -n $in ]] && exec {in}>&-
+  [[ -n $out ]] && exec {out}<&-
+  # Without input, Codex finishes what it writes and quits: stop it only late.
+  stopped "$pid" 50 || { kill -TERM "$pid" 2>/dev/null; stopped "$pid" 20; } || kill -KILL "$pid" 2>/dev/null
+  return 0
+}
+
+# Whether process $1 is gone within $2 tenths of a second.
+stopped() {
+  local tries=$2
+  while kill -0 "$1" 2>/dev/null; do
+    ((tries-- > 0)) || return 1
+    sleep 0.1
+  done
+}
+
 # Has Codex renew the session ChatGPT refused. Codex writes its own file: the
 # plugin never does, so it cannot overwrite a login or a renewal of Codex's.
 # $1 is the session that was refused: when the file holds another by now,
 # Codex or another request has renewed it already. Returns 5 when Codex kept
 # the session but could not renew it, as offline, 1 when it holds none.
 renew() {
-  local lock line reply='' deadline
+  local lock reply
   mkdir -p "$cache" || return 1
   exec {lock}>>"$cache/renew.lock"
   flock -w 30 "$lock" || return 1
   read_session || { exec {lock}>&-; return 1; }
   if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
   command -v codex >/dev/null 2>&1 || { exec {lock}>&-; return 1; }
-  coproc codex_server { exec {lock}>&-; CODEX_HOME=$codex_home exec codex app-server 2>/dev/null; }
-  printf '%s\n' '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"dot_companion","version":"1"}}}' \
-    '{"method":"initialized"}' '{"id":2,"method":"account/read","params":{"refreshToken":true}}' >&"${codex_server[1]}"
-  deadline=$((SECONDS + 30))
-  while ((SECONDS < deadline)) && IFS= read -r -t $((deadline - SECONDS)) line <&"${codex_server[0]}"; do
-    reply=$(jq -c 'select(type == "object" and .id == 2)' <<<"$line" 2>/dev/null) && [[ -n $reply ]] && break
-  done
-  # Without input, Codex finishes what it writes and quits: stop it only late.
-  # shellcheck disable=SC2154 # bash sets codex_server_PID with the coproc
-  local pid=$codex_server_PID out=${codex_server[0]} in=${codex_server[1]} wait_for=50
-  exec {in}>&- {out}<&-
-  while ((wait_for-- > 0)) && kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
-  kill "$pid" 2>/dev/null
-  wait "$pid" 2>/dev/null
+  ask_codex
+  # The lock is released on every path, whatever became of Codex.
   exec {lock}>&-
   read_session || return 1
   if [[ $headers != "$1" ]]; then return 0; fi

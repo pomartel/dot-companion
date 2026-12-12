@@ -92,10 +92,12 @@ chmod +x "$work/bin/curl" "$work/bin/omarchy-shell" "$work/bin/setsid"
 
 # A pretend Codex app server: asked to renew, it writes the tokens in RENEWED
 # to its own file. RENEWED holding "offline" keeps the session, as Codex does
-# without a network; missing, Codex holds none.
+# without a network; missing, Codex holds none. STUCK=yes renews, then
+# ignores both the end of its input and SIGTERM.
 cat >"$work/bin/codex" <<'STUB'
 #!/bin/bash
 [[ $1 == app-server ]] || exit 2
+[[ ${STUCK:-} == yes ]] && trap '' TERM
 while IFS= read -r line; do
   [[ $(jq -r .id <<<"$line") == 2 ]] || continue
   jq -c '{home: env.CODEX_HOME} + .params' <<<"$line" >"$RENEWAL"
@@ -107,6 +109,7 @@ while IFS= read -r line; do
   else account=null; fi
   printf '{"id":2,"result":{"account":%s}}\n' "$account"
 done
+if [[ ${STUCK:-} == yes ]]; then echo $$ >"$RENEWAL.pid"; while :; do sleep 1; done; fi
 STUB
 chmod +x "$work/bin/codex"
 
@@ -378,6 +381,17 @@ echo 401 >"$STATUS"
 echo offline >"$RENEWED"
 run messages room1 dot1
 check "renewal offline" 5 "$rc"
+rm -f "$RENEWED"
+
+# A Codex that will not quit is killed, and the renewal lock released.
+signed_in
+printf '401\n200\n' >"$STATUS"
+printf '{"access_token":"t3"}' >"$RENEWED"
+started=$SECONDS
+STUCK=yes run messages room1 dot1
+check "renewal with a stuck Codex, in under 15 seconds" "0 1" "$rc $(((SECONDS - started) < 15))"
+check "a stuck Codex is killed" gone "$(kill -0 "$(cat "$RENEWAL.pid")" 2>/dev/null && echo alive || echo gone)"
+check "the renewal lock is released" free "$(flock -n "$XDG_CACHE_HOME/pomartel.dot-companion/renew.lock" true && echo free)"
 rm -f "$RENEWED"
 
 echo 200 >"$STATUS"
