@@ -23,7 +23,7 @@ same conversation.
 ## Requirements
 
 - Omarchy with `cmp` (from `diffutils`) for avatar changes and `flock` (from
-  `util-linux`) to coordinate local cache checks and session renewal.
+  `util-linux`) to coordinate local cache checks and session renewals.
 - A ChatGPT account with a Dot.
 - [Codex](https://developers.openai.com/codex/cli) signed in to that account
   with `codex login`. An API key alone won't work.
@@ -39,8 +39,8 @@ interface as the ChatGPT web app, which can change without notice.
 omarchy plugin add https://github.com/pomartel/omarchy-dot-companion.git --enable
 ```
 
-Dot Companion uses the ChatGPT session that Codex saves in `auth.json` and
-renews it when it expires. If you aren't signed in, choose
+Dot Companion uses the ChatGPT session that Codex saves in `auth.json`. When
+it expires, the plugin asks Codex to renew it and never writes the file itself. If you aren't signed in, choose
 **Sign in with Codex** in the panel. The plugin can't use a session stored in the system keyring.
 
 ## Getting started
@@ -104,7 +104,7 @@ omarchy-shell pomartel.dot-companion refresh        # read the conversation agai
 Messages and files go through `chatgpt.com`. Adding files queues them for
 upload, up to three at a time, even if you never send the message. Removing
 a waiting file takes it out of the queue. You can attach up to 10 files of
-up to 50 MB each. Session renewal goes to `auth.openai.com`.
+up to 50 MB each. Codex renews the session with `auth.openai.com`.
 
 The panel shows text first, then downloads up to two pictures at a time.
 ChatGPT attachments load automatically. Avatars and downloads can also

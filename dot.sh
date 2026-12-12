@@ -60,9 +60,10 @@ option_value() {
 
 # Codex keeps its ChatGPT session here: in CODEX_HOME, else in the home of
 # the account Omarchy runs Codex as, else in ~/.codex.
-auth_file=${CODEX_HOME:-}
-if [[ -z $auth_file ]]; then auth_file=$(omarchy-agent-account-home codex 2>/dev/null) || auth_file=''; fi
-auth_file=${auth_file:-$HOME/.codex}/auth.json
+codex_home=${CODEX_HOME:-}
+if [[ -z $codex_home ]]; then codex_home=$(omarchy-agent-account-home codex 2>/dev/null) || codex_home=''; fi
+codex_home=${codex_home:-$HOME/.codex}
+auth_file=$codex_home/auth.json
 if [[ -L $auth_file ]]; then auth_file=$(realpath -- "$auth_file"); fi
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/pomartel.dot-companion
 
@@ -86,42 +87,37 @@ read_session() {
   expected_account=$account
 }
 
-# Renews the session ChatGPT refused, the way Codex does, and writes it back
-# for Codex to find. $1 is the session that was refused: when the file holds
-# another by now, Codex or another request has renewed it already.
+# Has Codex renew the session ChatGPT refused. Codex writes its own file: the
+# plugin never does, so it cannot overwrite a login or a renewal of Codex's.
+# $1 is the session that was refused: when the file holds another by now,
+# Codex or another request has renewed it already. Returns 5 when Codex kept
+# the session but could not renew it, as offline, 1 when it holds none.
 renew() {
-  local lock ask reply fresh
-  ask=$(jq -ce '{client_id: "app_EMoamEEZ73f0CkXaXp7hrann", grant_type: "refresh_token",
-    refresh_token: (.tokens.refresh_token | strings | select(length > 0))}' "$auth_file" 2>/dev/null) || return 1
+  local lock line reply='' deadline
   mkdir -p "$cache" || return 1
   exec {lock}>>"$cache/renew.lock"
   flock -w 30 "$lock" || return 1
   read_session || { exec {lock}>&-; return 1; }
   if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
-  reply=$(curl -q --silent --fail --proto '=https' --max-redirs 0 --max-time 20 --max-filesize 1048576 \
-    --header 'Content-Type: application/json' --data-binary @- \
-    "${CODEX_REFRESH_TOKEN_URL_OVERRIDE:-https://auth.openai.com/oauth/token}" <<<"$ask") || {
-    local code=$?
-    exec {lock}>&-
-    # Offline, the session is not refused: it is renewed once back.
-    if unreached "$code"; then return 5; fi
-    return 1
-  }
-  read_session || { exec {lock}>&-; return 1; }
-  if [[ $headers != "$1" ]]; then exec {lock}>&-; return 0; fi
-  fresh=$(umask 077 && mktemp -- "$auth_file.XXXXXX") || { exec {lock}>&-; return 1; }
-  # The reply goes in on a descriptor: it holds the new session.
-  if jq -e --slurpfile reply /dev/fd/3 --arg now "$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)" '
-      ($reply[0] | select(type == "object" and (.access_token | type == "string" and length > 0))) as $new |
-      .tokens.access_token = $new.access_token |
-      .tokens.id_token = ($new.id_token // .tokens.id_token) |
-      .tokens.refresh_token = ($new.refresh_token // .tokens.refresh_token) |
-      .last_refresh = $now' "$auth_file" 3<<<"$reply" >"$fresh" 2>/dev/null && mv -f -- "$fresh" "$auth_file"; then
-    exec {lock}>&-
-    return 0
-  fi
-  rm -f -- "$fresh"
+  command -v codex >/dev/null 2>&1 || { exec {lock}>&-; return 1; }
+  coproc codex_server { exec {lock}>&-; CODEX_HOME=$codex_home exec codex app-server 2>/dev/null; }
+  printf '%s\n' '{"id":1,"method":"initialize","params":{"clientInfo":{"name":"dot_companion","version":"1"}}}' \
+    '{"method":"initialized"}' '{"id":2,"method":"account/read","params":{"refreshToken":true}}' >&"${codex_server[1]}"
+  deadline=$((SECONDS + 30))
+  while ((SECONDS < deadline)) && IFS= read -r -t $((deadline - SECONDS)) line <&"${codex_server[0]}"; do
+    reply=$(jq -c 'select(type == "object" and .id == 2)' <<<"$line" 2>/dev/null) && [[ -n $reply ]] && break
+  done
+  # Without input, Codex finishes what it writes and quits: stop it only late.
+  # shellcheck disable=SC2154 # bash sets codex_server_PID with the coproc
+  local pid=$codex_server_PID out=${codex_server[0]} in=${codex_server[1]} wait_for=50
+  exec {in}>&- {out}<&-
+  while ((wait_for-- > 0)) && kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
+  kill "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
   exec {lock}>&-
+  read_session || return 1
+  if [[ $headers != "$1" ]]; then return 0; fi
+  if jq -e '.result.account | type == "object"' <<<"$reply" >/dev/null 2>&1; then return 5; fi
   return 1
 }
 

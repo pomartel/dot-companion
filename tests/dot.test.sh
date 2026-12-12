@@ -13,7 +13,7 @@ export RENEWAL=$work/renewal RENEWED=$work/renewed REACTED=$work/reacted POSTED=
 cat >"$work/bin/curl" <<'STUB'
 #!/bin/bash
 url=${*: -1}
-input=$(cat) # the session's headers, or what a renewal asks
+input=$(cat) # the session's headers
 printf '%s %s\n' "$url" "$(sed -n 's/^Authorization: Bearer //p' <<<"$input")" >>"$LOG"
 output='' method=GET
 while (($# > 1)); do
@@ -28,12 +28,6 @@ status=$(head -n 1 "$STATUS")
 if (($(wc -l <"$STATUS") > 1)); then sed -i 1d "$STATUS"; fi
 # "exit N": curl fails as it does offline.
 if [[ $status == exit* ]]; then exit "${status#exit}"; fi
-if [[ $url == */oauth/token ]]; then
-  printf '%s' "$input" >"$RENEWAL"
-  [[ -s $RENEWED ]] || exit 22
-  cat "$RENEWED"
-  exit 0
-fi
 # Codex has no sheet for the owl.
 if [[ $url == */codex/pets/v1/hoots-* ]]; then exit 22; fi
 if [[ -n $output && $url == */assets/@(fireball|hoots)-spritesheet-v*.webp ]]; then
@@ -95,6 +89,26 @@ printf '#!/bin/bash\n' >"$work/bin/omarchy-shell"
 # run on its own.
 printf '#!/bin/bash\necho "$*" >>"%s/spawned"\n' "$work" >"$work/bin/setsid"
 chmod +x "$work/bin/curl" "$work/bin/omarchy-shell" "$work/bin/setsid"
+
+# A pretend Codex app server: asked to renew, it writes the tokens in RENEWED
+# to its own file. RENEWED holding "offline" keeps the session, as Codex does
+# without a network; missing, Codex holds none.
+cat >"$work/bin/codex" <<'STUB'
+#!/bin/bash
+[[ $1 == app-server ]] || exit 2
+while IFS= read -r line; do
+  [[ $(jq -r .id <<<"$line") == 2 ]] || continue
+  jq -c '{home: env.CODEX_HOME} + .params' <<<"$line" >"$RENEWAL"
+  account='{"type":"chatgpt"}'
+  if [[ $(cat "$RENEWED" 2>/dev/null) == offline ]]; then :
+  elif [[ -s $RENEWED ]]; then
+    jq --slurpfile new "$RENEWED" '.tokens += $new[0] | .last_refresh = "2026-12-12T00:00:00Z"' \
+      "$CODEX_HOME/auth.json" >"$CODEX_HOME/auth.new" && mv "$CODEX_HOME/auth.new" "$CODEX_HOME/auth.json"
+  else account=null; fi
+  printf '{"id":2,"result":{"account":%s}}\n' "$account"
+done
+STUB
+chmod +x "$work/bin/codex"
 
 failed=0
 check() { # NAME EXPECTED ACTUAL
@@ -304,22 +318,21 @@ printf '401\n200\n' >"$STATUS"
 printf '{"access_token":"t2","refresh_token":"r2","id_token":"i2"}' >"$RENEWED"
 run messages room1 dot1
 check "renewed session" 0 "$rc"
-check "renewal asks with what Codex holds" '{"client_id":"app_EMoamEEZ73f0CkXaXp7hrann","grant_type":"refresh_token","refresh_token":"r"}' "$(cat "$RENEWAL")"
-check "renewed session is written back" '{"auth_mode":"chatgpt","access_token":"t2","account_id":"a","refresh_token":"r2","id_token":"i2","stamped":true}' \
-  "$(jq -c '{auth_mode} + .tokens + {stamped: (.last_refresh | test("^20[0-9-]+T[0-9:.]+Z$"))}' "$CODEX_HOME/auth.json")"
-check "renewed session is kept private" 600 "$(stat -c %a "$CODEX_HOME/auth.json")"
+check "Codex renews its own session" "{\"home\":\"$CODEX_HOME\",\"refreshToken\":true}" "$(cat "$RENEWAL")"
+check "Codex keeps the renewed session" '{"access_token":"t2","account_id":"a","refresh_token":"r2","id_token":"i2"}' \
+  "$(jq -c .tokens "$CODEX_HOME/auth.json")"
 check "the request goes again with it" "t t2" "$(grep '/messages?' "$LOG" | cut -d' ' -f2 | paste -sd' ')"
 
 signed_in
 printf '401\n200\n' >"$STATUS"
 run page
-check "the entire page reuses the renewed session" "0 5 t t2 t2 t2" \
+check "the entire page reuses the renewed session" "0 4 t t2 t2 t2" \
   "$rc $(requests) $(grep '/backend-api/' "$LOG" | cut -d' ' -f2 | paste -sd' ')"
 signed_in
 printf '401\n200\n' >"$STATUS"
 run send --room room1 hello
 check "send after a renewal" 0 "$rc"
-check "send after a renewal posts the message again" 3 "$(requests)"
+check "send after a renewal posts the message again" 2 "$(requests)"
 
 signed_in
 printf '401\n401\n' >"$STATUS"
@@ -361,9 +374,11 @@ run send --room room1 hello
 check "send timeout may have gone out" 1 "$rc"
 # A session renewed offline is not refused: it is tried again once back.
 signed_in
-printf '401\nexit6\n' >"$STATUS"
+echo 401 >"$STATUS"
+echo offline >"$RENEWED"
 run messages room1 dot1
 check "renewal offline" 5 "$rc"
+rm -f "$RENEWED"
 
 echo 200 >"$STATUS"
 run media room1 image m2~md0 <<<'https://pics.test/bear.jpg'

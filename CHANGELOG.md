@@ -6,6 +6,11 @@ Notable changes to Dot Companion. The version follows
 
 ## Unreleased
 
+## 1.0.1 — 2026-12-12
+
+- Codex renews an expired session itself: the plugin no longer writes
+  Codex's `auth.json`, so it can't overwrite a login or renewal in progress.
+
 ## 1.0.0 — 2026-12-11
 
 First public version.
